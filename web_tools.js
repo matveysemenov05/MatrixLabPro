@@ -411,27 +411,5 @@
   }
   window._trToggleSol = () => { trSt.showSol = !trSt.showSol; renderWebTrainer(); };
 
-  // ==========================================================================
-  // 4. ПОДКЛЮЧАЕМ КНОПКИ В ОБЕ ВКЛАДКИ (АЛГЕБРА И ТАУ)
-  // ==========================================================================
-  const _prevRenderOps2 = renderOperationsPanel;
-  renderOperationsPanel = function() {
-    _prevRenderOps2();
-    const panel = document.getElementById("operationsPanel");
-    if (!panel) return;
-    if (state.mainTab === 0 && !document.getElementById("webAlgebraToolsRow")) {
-      const row = document.createElement("div");
-      row.id = "webAlgebraToolsRow"; row.className = "btn-row"; row.style.marginTop = "8px";
-      row.innerHTML = `
-        <button class="op-btn" style="flex:1.25;" onclick="openWebStepByStepModal()">📝 Пошагово (det, A⁻¹, Грам–Шмидт)</button>
-        <button class="op-btn purple" style="flex:0.75;" onclick="openWebTrainerModal()">🎓 Тренажёр</button>`;
-      panel.appendChild(row);
-    } else if (state.mainTab === 1 && !document.getElementById("webBlocksBtnRow")) {
-      const row = document.createElement("div");
-      row.id = "webBlocksBtnRow"; row.className = "btn-row";
-      row.innerHTML = `<button class="op-btn purple" onclick="openWebBlocksParamModal()">🔗 Звенья (K₁, K₂) и Параметр m (обл. устойчивости)</button>`;
-      panel.appendChild(row);
-    }
-  };
-  renderAll();
+  // Кнопки «Пошагово», «Тренажёр» и «Схемы / Параметр m» теперь встроены в app.js на тех же местах, что и в Android
 })();
