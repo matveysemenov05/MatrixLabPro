@@ -450,65 +450,64 @@ function renderGridInput() {
       const rowEl = document.createElement("div");
       rowEl.className = "matrix-grid-row";
       for (let j = 0; j < c; j++) {
+        const useCustomKb = Boolean(window.MathKb && MathKb.enabled);
+        if (useCustomKb) {
+          const cell = document.createElement("div");
+          cell.className = "matrix-cell kb-cell";
+          cell.id = `mcell_${tabIdx}_${i}_${j}`;
+          cell.textContent = state.matrices[tabIdx][i][j];
+
+          const openKbForThisCell = () => {
+            if (state.selTab !== tabIdx) {
+              state.selTab = tabIdx;
+              renderDimControls();
+            }
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+            MathKb.attach(
+              cell,
+              `Ячейка [${i + 1}, ${j + 1}]`,
+              false,
+              (nextVal) => {
+                cell.textContent = nextVal;
+                state.matrices[tabIdx][i][j] = nextVal;
+                saveMatricesToStorage();
+              },
+              () => {
+                let nr = i, nc = j + 1;
+                if (nc >= c) { nc = 0; nr = i + 1; }
+                const nextEl = document.getElementById(`mcell_${tabIdx}_${nr}_${nc}`);
+                if (nextEl && typeof nextEl._openMathKb === "function") {
+                  nextEl._openMathKb();
+                  nextEl.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+                } else {
+                  MathKb.hide();
+                }
+              }
+            );
+          };
+          cell._openMathKb = openKbForThisCell;
+          cell.onclick = (e) => {
+            e.preventDefault();
+            openKbForThisCell();
+          };
+          rowEl.appendChild(cell);
+          continue;
+        }
+
         const inp = document.createElement("input");
         inp.type = "text";
         inp.autocomplete = "off";
         inp.className = "matrix-cell";
         inp.id = `mcell_${tabIdx}_${i}_${j}`;
         inp.value = state.matrices[tabIdx][i][j];
-        const useCustomKb = Boolean(window.MathKb && MathKb.enabled);
-        if (useCustomKb) {
-          inp.readOnly = true;
-          inp.setAttribute("inputmode", "none");
-        }
-
-        const openKbForThisCell = () => {
-          if (state.selTab !== tabIdx) {
-            state.selTab = tabIdx;
-            renderDimControls();
-          }
-          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-          MathKb.attach(
-            inp,
-            `Ячейка [${i + 1}, ${j + 1}]`,
-            false,
-            (nextVal) => {
-              inp.value = nextVal;
-              state.matrices[tabIdx][i][j] = nextVal;
-              saveMatricesToStorage();
-            },
-            () => {
-              let nr = i, nc = j + 1;
-              if (nc >= c) { nc = 0; nr = i + 1; }
-              const nextEl = document.getElementById(`mcell_${tabIdx}_${nr}_${nc}`);
-              if (nextEl && typeof nextEl._openMathKb === "function") {
-                nextEl._openMathKb();
-                nextEl.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
-              } else {
-                MathKb.hide();
-              }
-            }
-          );
-        };
-        inp._openMathKb = openKbForThisCell;
 
         inp.onfocus = () => {
-          if (window.MathKb && MathKb.enabled) {
-            openKbForThisCell();
-            return;
-          }
           if (state.selTab !== tabIdx) {
             state.selTab = tabIdx;
             renderDimControls();
           }
           if (inp.value === "0") inp.value = "";
           else setTimeout(() => inp.select(), 0);
-        };
-        inp.onclick = (e) => {
-          if (window.MathKb && MathKb.enabled) {
-            e.preventDefault();
-            openKbForThisCell();
-          }
         };
         inp.onblur = () => {
           if (inp.value.trim() === "") inp.value = "0";
@@ -1160,7 +1159,7 @@ function openModalCellMathKb(el, gridId, rows, cols, r, c) {
     `Ячейка [${r + 1}, ${c + 1}]`,
     false,
     (nextVal) => {
-      el.value = nextVal;
+      if ("value" in el && el.tagName === "INPUT") el.value = nextVal; else el.textContent = nextVal;
       onModalCellInput(gridId, r, c, nextVal);
     },
     () => {
@@ -1178,18 +1177,22 @@ function openModalCellMathKb(el, gridId, rows, cols, r, c) {
 }
 
 function buildModalMatrixHtml(gridId, rows, cols, getCellFn, accentColor) {
-  const roAttr = (window.MathKb && MathKb.enabled) ? `readonly inputmode="none"` : "";
+  const useCustomKb = Boolean(window.MathKb && MathKb.enabled);
   let html = `<div class="matrix-scroll" style="margin:4px 0 10px;"><div class="matrix-bracket-wrap">
     <div class="bracket-line" style="background:${accentColor};"></div><div class="matrix-grid">`;
   for (let i = 0; i < rows; i++) {
     html += `<div class="matrix-grid-row">`;
     for (let j = 0; j < cols; j++) {
-      html += `<input type="text" autocomplete="off" ${roAttr} id="modcell_${gridId}_${i}_${j}" class="matrix-cell" style="width:44px;height:42px;font-size:15px;"
-        value="${getCellFn(i, j)}"
-        onclick="if(window.MathKb&&MathKb.enabled){event.preventDefault();openModalCellMathKb(this,'${gridId}',${rows},${cols},${i},${j});}"
-        onfocus="if(window.MathKb&&MathKb.enabled){openModalCellMathKb(this,'${gridId}',${rows},${cols},${i},${j});return;}if(this.value==='0')this.value=''"
-        onblur="if(window.MathKb&&MathKb.enabled)return;if(this.value.trim()==='')this.value='0';onModalCellInput('${gridId}',${i},${j},this.value.trim())"
-        oninput="onModalCellInput('${gridId}',${i},${j},this.value)" />`;
+      if (useCustomKb) {
+        html += `<div id="modcell_${gridId}_${i}_${j}" class="matrix-cell kb-cell" style="width:44px;height:42px;font-size:15px;"
+          onclick="event.preventDefault();openModalCellMathKb(this,'${gridId}',${rows},${cols},${i},${j});">${getCellFn(i, j)}</div>`;
+      } else {
+        html += `<input type="text" autocomplete="off" id="modcell_${gridId}_${i}_${j}" class="matrix-cell" style="width:44px;height:42px;font-size:15px;"
+          value="${getCellFn(i, j)}"
+          onfocus="if(this.value==='0')this.value=''"
+          onblur="if(this.value.trim()==='')this.value='0';onModalCellInput('${gridId}',${i},${j},this.value.trim())"
+          oninput="onModalCellInput('${gridId}',${i},${j},this.value)" />`;
+      }
     }
     html += `</div>`;
   }
@@ -2699,7 +2702,7 @@ window.MathKb = {
     this.activeInput = inputEl;
     if (inputEl) inputEl.classList.add("kb-active");
     this.activeLabel = label;
-    const raw = inputEl ? inputEl.value : "";
+    const raw = inputEl ? (inputEl.tagName === "INPUT" ? inputEl.value : inputEl.textContent) : "";
     this.activeValue = (!complexMode && raw === "0") ? "" : raw;
     this.imaginaryMode = Boolean(complexMode);
     this.onChangeCb = onChange;
