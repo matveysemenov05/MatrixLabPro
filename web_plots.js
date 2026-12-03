@@ -185,17 +185,10 @@
   window._setCodeMode = (m) => { codeMode = m; openWebCodeModal(); };
   window._setCodeAll = (a) => { codeAll = a; openWebCodeModal(); };
 
-  const themeBtn = document.getElementById("btnThemeToggle");
-  if (themeBtn && themeBtn.parentElement && !document.getElementById("btnPresetsWeb")) {
-    const bPre = document.createElement("button");
-    bPre.id = "btnPresetsWeb"; bPre.className = "history-btn"; bPre.style.padding = "8px 10px";
-    bPre.title = "Библиотека систем"; bPre.textContent = "📚"; bPre.onclick = openWebPresetsModal;
-    const bCode = document.createElement("button");
-    bCode.id = "btnCodeWeb"; bCode.className = "history-btn"; bCode.style.padding = "8px 10px";
-    bCode.title = "Код MATLAB / Python"; bCode.textContent = "💻"; bCode.onclick = openWebCodeModal;
-    themeBtn.parentElement.insertBefore(bPre, themeBtn);
-    themeBtn.parentElement.insertBefore(bCode, themeBtn);
-  }
+  const bPre = document.getElementById("btnWebPresets");
+  if (bPre) bPre.onclick = openWebPresetsModal;
+  const bCode = document.getElementById("btnWebCode");
+  if (bCode) bCode.onclick = openWebCodeModal;
 
   // --- ХЕЛПЕРЫ ОСЕЙ, CANVAS И УНИВЕРСАЛЬНЫХ ЖЕСТОВ ---
   function niceStep(range, target = 5) {
@@ -1000,25 +993,5 @@
     }
   }
 
-  const _prevRenderOps = renderOperationsPanel;
-  renderOperationsPanel = function() {
-    _prevRenderOps();
-    if (state.mainTab === 1) {
-      const panel = document.getElementById("operationsPanel");
-      if (panel && !document.getElementById("webPlotsBtnRow")) {
-        const div = document.createElement("div");
-        div.id = "webPlotsBtnRow";
-        div.innerHTML = `
-          <div class="sec-header" style="margin-top:10px;">Графики, Лаборатория и Структурные схемы</div>
-          <div class="btn-row">
-            <button class="op-btn purple" onclick="openWebTauPlotsModal()">📈 Графики ТАУ: y(t), Полюса, Боде / Найквист</button>
-          </div>
-          <div class="btn-row">
-            <button class="op-btn" onclick="openWebLabModal()">🧪 Лаборатория: Фазовый портрет, Михайлов, Наблюдатель</button>
-          </div>`;
-        panel.appendChild(div);
-      }
-    }
-  };
-  renderAll();
+  // Кнопки графиков и лаборатории теперь встроены прямо в нужные разделы app.js (как в Android)
 })();
