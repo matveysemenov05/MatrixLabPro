@@ -127,6 +127,11 @@
       border-width: 1.8px; border-color: var(--cyan); background: #142B3E;
       box-shadow: 0 0 0 2px rgba(84, 229, 229, 0.18);
     }
+    .matrix-cell.kb-cell {
+      display: inline-flex; align-items: center; justify-content: center;
+      user-select: none; -webkit-user-select: none; cursor: pointer;
+      overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 4px;
+    }
     @media (max-width: 420px) { .matrix-cell { width: 48px; height: 48px; font-size: 16px; } }
 
     .sec-header { font-size: 11px; color: var(--text-dim); font-weight: 700; letter-spacing: 0.4px; margin: 11px 0 6px; }
@@ -316,10 +321,10 @@
 <div class="math-kb-dock" id="floatingMathKeyboard"></div>
 <div class="toast" id="toastBox"></div>
 
-<script src="math.js"></script>
-<script src="app.js"></script>
-<script src="web_plots.js?v=5"></script>
-<script src="web_tools.js?v=5"></script>
+<script src="math.js?v=6"></script>
+<script src="app.js?v=6"></script>
+<script src="web_plots.js?v=6"></script>
+<script src="web_tools.js?v=6"></script>
 
 </body>
 </html>
