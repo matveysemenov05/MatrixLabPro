@@ -996,9 +996,18 @@ class MatrixMath {
     return this.getControllableModeFlags(aT, this.transpose(cleanC), allEigs);
   }
   luenbergerObserver(matA, matC, poles) {
-    const aT = this.transpose(matA), cleanC = this.trimZeroRowsC(matC);
-    const cCol = Array.from({ length: matA.length }, (_, r) => [cleanC[0][r]]);
-    return this.transpose(this.ackermann(aT, cCol, poles));
+    const n = matA.length, k = matC.length;
+    const activeRows = [];
+    for (let r = 0; r < k; r++) if (matC[r].some(v => Math.abs(v) > 1e-12)) activeRows.push(r);
+    if (!activeRows.length) throw new Error("Матрица C нулевая — система ненаблюдаема!");
+    const aT = this.transpose(matA);
+    const cActiveT = Array.from({ length: n }, (_, r) => activeRows.map(ar => matC[ar][r]));
+    const kDual = this.ackermann(aT, cActiveT, poles);
+    const lMat = Array.from({ length: n }, () => new Array(k).fill(0));
+    activeRows.forEach((colIdx, j) => {
+      for (let r = 0; r < n; r++) lMat[r][colIdx] = kDual[j][r];
+    });
+    return lMat;
   }
   solveLQR(matA, matB, matQ, matR) {
     const n = matA.length, rInv = this.inverse(matR);
