@@ -1251,12 +1251,13 @@ function openModalControlDialog() {
 
 function renderModalControlContent() {
   const n = state.tauN, m = state.tauM, meth = dialogState.modalMethod;
-  openModal("Модальное управление (K и Θ)",
-    `<div style="font-size:11.5px;color:var(--text-dim);font-weight:600;margin-bottom:5px;">Способ синтеза регулятора:</div>
+  openModal("Модальное управление (Аккерман)",
+    `<div style="font-size:12px;color:var(--emerald);font-family:monospace;font-weight:700;margin-bottom:8px;">Формула Аккермана: K = [0 … 0 1] · Wc⁻¹ · φ(A)</div>
+    <div style="font-size:11.5px;color:var(--text-dim);font-weight:600;margin-bottom:5px;">Способ синтеза регулятора (K и Θ):</div>
     <div class="quick-row" style="margin-top:0;margin-bottom:10px;">
       <button class="q-chip ${meth === 0 ? 'q-cyan' : ''}" onclick="dialogState.modalMethod=0;renderModalControlContent()">По столбцам</button>
       <button class="q-chip ${meth === 1 ? 'q-purple' : ''}" onclick="dialogState.modalMethod=1;renderModalControlContent()">Фробениус</button>
-      <button class="q-chip ${meth === 2 ? 'q-emerald' : ''}" onclick="dialogState.modalMethod=2;renderModalControlContent()">Сразу все</button>
+      <button class="q-chip ${meth === 2 ? 'q-emerald' : ''}" onclick="dialogState.modalMethod=2;renderModalControlContent()">Аккерман</button>
     </div>
     <div class="dim-row">
       <div class="dim-card"><span class="dim-label">n:</span><div class="counter-wrap">
@@ -1320,18 +1321,24 @@ function openObserverModal() {
 }
 
 function renderObserverModalContent() {
-  const n = state.tauN;
+  const n = state.tauN, k = state.tauK;
   openModal("Наблюдатель Люенбергера (L)",
-    `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-      <span style="font-size:14px;font-weight:600;">Размер n:</span>
-      <button class="cnt-btn" ${n <= 2 ? "disabled" : ""} onclick="setDims(0, ${n - 1}, ${n - 1});renderObserverModalContent()">−</button>
-      <span style="font-weight:800;font-size:15px;">${n}×${n}</span>
-      <button class="cnt-btn" ${n >= 7 ? "disabled" : ""} onclick="setDims(0, ${n + 1}, ${n + 1});renderObserverModalContent()">+</button>
+    `<div class="dim-row">
+      <div class="dim-card"><span class="dim-label">n:</span><div class="counter-wrap">
+        <button class="cnt-btn" ${n <= 2 ? "disabled" : ""} onclick="setDims(0, ${n - 1}, ${n - 1});renderObserverModalContent()">−</button>
+        <span class="cnt-val" style="color:var(--cyan);">${n}</span>
+        <button class="cnt-btn" ${n >= 7 ? "disabled" : ""} onclick="setDims(0, ${n + 1}, ${n + 1});renderObserverModalContent()">+</button>
+      </div></div>
+      <div class="dim-card"><span class="dim-label">Строк k:</span><div class="counter-wrap">
+        <button class="cnt-btn" ${k <= 1 ? "disabled" : ""} onclick="setDims(2, ${k - 1}, ${n});renderObserverModalContent()">−</button>
+        <span class="cnt-val" style="color:var(--amber);">${k}</span>
+        <button class="cnt-btn" ${k >= 7 ? "disabled" : ""} onclick="setDims(2, ${k + 1}, ${n});renderObserverModalContent()">+</button>
+      </div></div>
     </div>
     <div style="color:var(--cyan);font-weight:700;font-size:13px;">A (${n}×${n})</div>
     ${buildModalMatrixHtml('mainA', n, n, (i, j) => state.matrices[0][i][j], 'var(--cyan)')}
-    <div style="color:var(--amber);font-weight:700;font-size:13px;">C (1×${n})</div>
-    ${buildModalMatrixHtml('mainC1', 1, n, (_, j) => state.matrices[2][0][j], 'var(--amber)')}
+    <div style="color:var(--amber);font-weight:700;font-size:13px;">C (${k}×${n})</div>
+    ${buildModalMatrixHtml('mainC', k, n, (i, j) => state.matrices[2][i][j], 'var(--amber)')}
     <div id="modalObsPolesLiveBox"></div>`,
     `<button class="small-btn" onclick="closeModal()">Отмена</button>
      <button class="op-btn purple" style="height:36px;flex:0 0 140px;" onclick="runObserverFromModal()">Рассчитать L</button>`);
@@ -1342,8 +1349,8 @@ function updateObsPolesLiveSection() {
   const box = document.getElementById("modalObsPolesLiveBox"); if (!box) return;
   const n = state.tauN; let eigs = [], flags = new Array(n).fill(true), obsRank = n;
   try {
-    const aMat = getParsedMatrix(0), cMat = [Array.from({ length: n }, (_, j) => parseSmartCell(state.matrices[2][0][j]))];
-    eigs = math.eigenvalues(aMat); flags = math.getControllableModeFlags(math.transpose(aMat), math.transpose(cMat), eigs); obsRank = flags.filter(Boolean).length;
+    const aMat = getParsedMatrix(0), cMat = getParsedMatrix(2);
+    eigs = math.eigenvalues(aMat); flags = math.getObservableModeFlags(aMat, cMat, eigs); obsRank = flags.filter(Boolean).length;
   } catch (_) {}
   const stTxt = obsRank === n ? `✅ Полностью наблюдаема (rank W_o = ${obsRank})` : obsRank > 0 ? `⚠️ Частично наблюдаема: наблюдаемых мод ${obsRank} из ${n}` : `❌ Ненаблюдаема`;
   let rowsHtml = "";
@@ -1912,7 +1919,7 @@ function runModalControlCalc() {
 
 function runObserverFromModal() {
   try {
-    const n = state.tauN, aMat = getParsedMatrix(0), cMat = [Array.from({ length: n }, (_, j) => parseSmartCell(state.matrices[2][0][j]))];
+    const n = state.tauN, aMat = getParsedMatrix(0), cMat = getParsedMatrix(2);
     const eigs = math.eigenvalues(aMat), flags = math.getObservableModeFlags(aMat, cMat, eigs);
     const r = flags.filter(Boolean).length;
     const poles = eigs.map((orig, i) => flags[i] ? parseSinglePole(dialogState.obsPoles[i]) : orig);
@@ -1927,7 +1934,7 @@ function runObserverFromModal() {
     showTextResult("Наблюдатель Люенбергера (L)",
       header +
       `Спектр ошибки наблюдения (A − LC):\n` + clSpec.map((c, i) => `μ_${i + 1} = ${c}`).join("\n") +
-      `\n════════════════════════════════\nМатрица наблюдателя L (${n}×1):\n${formatMatrixAligned(lMat)}`, lMat);
+      `\n════════════════════════════════\nМатрица наблюдателя L (${lMat.length}×${lMat[0].length}):\n${formatMatrixAligned(lMat)}`, lMat);
   } catch (e) { showToast(e.message || "Ошибка расчёта L"); }
 }
 
