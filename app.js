@@ -348,6 +348,8 @@ function renderAll() {
   const accentColors = ["var(--cyan)", "var(--purple)", "var(--amber)"];
   document.getElementById("bracketLeft").style.background = accentColors[state.selTab];
   document.getElementById("bracketRight").style.background = accentColors[state.selTab];
+  const clrBtn = document.getElementById("btnClearMat");
+  if (clrBtn) clrBtn.textContent = `✕ Сброс ${["A", "B", "C"][state.selTab]}`;
 
   renderDimControls(); renderGridInput(); renderTransferRow(); renderOperationsPanel(); renderResultCard();
 }
@@ -454,14 +456,37 @@ function renderGridInput() {
         inp.className = "matrix-cell";
         inp.id = `mcell_${tabIdx}_${i}_${j}`;
         inp.value = state.matrices[tabIdx][i][j];
+        if (window.MathKb && MathKb.enabled) inp.setAttribute("inputmode", "none");
 
         inp.onfocus = () => {
           if (state.selTab !== tabIdx) {
             state.selTab = tabIdx;
             renderDimControls();
           }
+          if (window.MathKb && MathKb.enabled) {
+            MathKb.attach(
+              inp,
+              `Ячейка [${i + 1}, ${j + 1}]`,
+              false,
+              (nextVal) => {
+                inp.value = nextVal;
+                state.matrices[tabIdx][i][j] = nextVal;
+                saveMatricesToStorage();
+              },
+              () => {
+                let nr = i, nc = j + 1;
+                if (nc >= c) { nc = 0; nr = i + 1; }
+                const nextEl = document.getElementById(`mcell_${tabIdx}_${nr}_${nc}`);
+                if (nextEl) nextEl.focus(); else MathKb.hide();
+              }
+            );
+            return;
+          }
           if (inp.value === "0") inp.value = "";
           else setTimeout(() => inp.select(), 0);
+        };
+        inp.onclick = () => {
+          if (window.MathKb && MathKb.enabled && !MathKb.visible) inp.onfocus();
         };
         inp.onblur = () => {
           if (inp.value.trim() === "") inp.value = "0";
@@ -529,30 +554,34 @@ function renderOperationsPanel() {
   const panel = document.getElementById("operationsPanel"), name = ["A", "B", "C"][state.selTab], { r, c } = getDims();
   if (state.mainTab === 0) {
     panel.innerHTML = `
-      <div class="sec-header">Унарные операции над [${name} (${r}×${c})]</div>
+      <div class="sec-header">Свойства и унарные операции над [${name} (${r}×${c})]</div>
       <div class="btn-row">
         <button class="op-btn" onclick="opInverse()">${name}⁻¹ (Обратная)</button>
-        <button class="op-btn" onclick="showMatrixResult(math.transpose(getParsedMatrix()), 'Транспонирование ${name}ᵀ')">${name}ᵀ (Трансп.)</button>
-        <button class="op-btn" onclick="opDet()">det(${name})</button>
+        <button class="op-btn neutral" onclick="showMatrixResult(math.transpose(getParsedMatrix()), 'Транспонирование ${name}ᵀ')">${name}ᵀ (Трансп.)</button>
+        <button class="op-btn neutral" onclick="opDet()">det(${name})</button>
       </div>
       <div class="btn-row">
-        <button class="op-btn" onclick="showTextResult('Ранг rank(${name})', 'rank(${name}) = ' + math.rank(getParsedMatrix()))">Rank(${name})</button>
-        <button class="op-btn" onclick="opTrace()">След Tr(${name})</button>
-        <button class="op-btn" onclick="showTextResult('Норма Фробениуса', '‖${name}‖_F = ' + formatNumber(math.norm(getParsedMatrix())))">‖${name}‖_F</button>
+        <button class="op-btn neutral" onclick="showTextResult('Ранг rank(${name})', 'rank(${name}) = ' + math.rank(getParsedMatrix()))">Rank(${name})</button>
+        <button class="op-btn neutral" onclick="opTrace()">След Tr(${name})</button>
+        <button class="op-btn neutral" onclick="showTextResult('Норма Фробениуса', '‖${name}‖_F = ' + formatNumber(math.norm(getParsedMatrix())))">‖${name}‖_F</button>
         <button class="op-btn" onclick="showTextResult('Спектральная норма', '‖${name}‖_2 = ' + formatNumber(math.spectralNorm(getParsedMatrix())))">‖${name}‖_2</button>
       </div>
       <div class="sec-header">Арифметика матриц A, B, C</div>
       <div class="btn-row">
-        <button class="op-btn" onclick="showMatrixResult(math.add(getParsedMatrix(0), getParsedMatrix(1)), 'A + B')">A + B</button>
-        <button class="op-btn" onclick="showMatrixResult(math.subtract(getParsedMatrix(0), getParsedMatrix(1)), 'A − B')">A − B</button>
+        <button class="op-btn neutral" onclick="showMatrixResult(math.add(getParsedMatrix(0), getParsedMatrix(1)), 'A + B')">A + B</button>
+        <button class="op-btn neutral" onclick="showMatrixResult(math.subtract(getParsedMatrix(0), getParsedMatrix(1)), 'A − B')">A − B</button>
         <button class="op-btn" onclick="showMatrixResult(math.multiply(getParsedMatrix(0), getParsedMatrix(1)), 'A × B')">A × B</button>
       </div>
       <div class="btn-row">
-        <button class="op-btn" onclick="opTernary('add', 'A + B + C')">A + B + C</button>
-        <button class="op-btn" onclick="opTernary('sub', 'A − B − C')">A − B − C</button>
-        <button class="op-btn" onclick="opTernary('mul', 'A × B × C')">A × B × C</button>
+        <button class="op-btn neutral" onclick="opTernary('add', 'A + B + C')">A + B + C</button>
+        <button class="op-btn neutral" onclick="opTernary('sub', 'A − B − C')">A − B − C</button>
+        <button class="op-btn neutral" onclick="opTernary('mul', 'A × B × C')">A × B × C</button>
       </div>
-      <div class="sec-header">Векторные операции (над A и B)</div>
+      <div class="btn-row">
+        <button class="op-btn" onclick="opAddBmulC()">A + B × C</button>
+        <button class="op-btn purple" style="flex:1.25;" onclick="openMatrixPolyModal()">P(${name}) Полином от матрицы</button>
+      </div>
+      <div class="sec-header">Векторные операции (над A и B как векторами)</div>
       <div class="btn-row">
         <button class="op-btn purple" onclick="opDot()">a · b (Скалярное)</button>
         <button class="op-btn purple" onclick="showMatrixResult(math.crossProduct(getParsedMatrix(0), getParsedMatrix(1)), 'Векторное a ⨯ b')">a ⨯ b (Векторное 3D)</button>
@@ -566,6 +595,10 @@ function renderOperationsPanel() {
       <div class="btn-row">
         <button class="op-btn purple" onclick="runSlauSolver()">🧮 Решить СЛАУ A · X = B (Метод Гаусса и ФСР)</button>
       </div>
+      <div class="btn-row">
+        <button class="op-btn" onclick="window.openWebStepByStepModal && openWebStepByStepModal()">📝 Пошагово</button>
+        <button class="op-btn purple" onclick="window.openWebTrainerModal && openWebTrainerModal()">🎓 Тренажёр</button>
+      </div>
       <div class="scalar-bar" style="flex-wrap:wrap;gap:6px;padding:8px 10px;">
         <span style="font-size:11.5px;color:var(--cyan);font-weight:700;width:100%;">Формула (доступны A, B, C, I, +, −, *, ^2, ^-1, ^T, inv(A)):</span>
         <input class="scalar-input" id="formulaExprInput" style="flex:1;min-width:160px;text-align:left;padding:0 10px;font-family:monospace;font-size:14px;"
@@ -576,7 +609,7 @@ function renderOperationsPanel() {
   } else {
     const tName = r === c ? name : "A";
     panel.innerHTML = `
-      <div class="sec-header">Спектр и канонические формы [${tName} (${state.tauN}×${state.tauN})]</div>
+      <div class="sec-header">Спектр и канонические формы матрицы [${tName} (${state.tauN}×${state.tauN})]</div>
       <div class="btn-row">
         <button class="op-btn purple" onclick="opEigenvalues()">λᵢ (Числа)</button>
         <button class="op-btn purple" onclick="opEigenvectors()">vᵢ (Векторы)</button>
@@ -600,21 +633,31 @@ function renderOperationsPanel() {
       <div class="btn-row">
         <button class="op-btn" onclick="openFlowModal()">Анализ системы (Блок-схема и Разложение Калмана)</button>
       </div>
-      <div class="sec-header">Синтез регуляторов и наблюдателей (ТАУ)</div>
+      <div class="btn-row">
+        <button class="op-btn purple" onclick="window.openWebTauPlotsModal && openWebTauPlotsModal()">📈 Графики ТАУ: y(t), Полюса, Боде / Найквист</button>
+      </div>
+      <div class="btn-row">
+        <button class="op-btn" onclick="window.openWebLabModal && openWebLabModal()">🧪 Лаборатория: Фазовый портрет, Михайлов, Наблюдатель</button>
+      </div>
+      <div class="btn-row">
+        <button class="op-btn purple" onclick="window.openWebBlocksParamModal && openWebBlocksParamModal()">🔗 Схемы (K₁, K₂) и Параметр m (обл. устойчивости)</button>
+      </div>
+      <div class="sec-header">Синтез регуляторов и канонические формы (ТАУ)</div>
       <div class="btn-row">
         <button class="op-btn purple" onclick="openFrobeniusModal()">Фробениус (A,B)</button>
         <button class="op-btn purple" onclick="openModalControlDialog()">Регулятор (K)</button>
         <button class="op-btn purple" onclick="openObserverModal()">Наблюдатель (L)</button>
       </div>
       <div class="btn-row">
-        <button class="op-btn purple" onclick="openLqrModal()">LQR-оптимизация (Уравнение Риккати CARE)</button>
+        <button class="op-btn" onclick="openDiscreteLqrModal()">Дискретный LQR (DARE)</button>
+        <button class="op-btn purple" onclick="openLqrModal()">Непрерывный LQR (CARE)</button>
       </div>
-      <div class="sec-header">Преобразование «Вход–Выход» W(s) ⇄ «Пространство состояний» (A,B,C)</div>
+      <div class="sec-header">Преобразование «Вход–Выход» W(s) ⇄ «Пространство состояний» (A, B, C)</div>
       <div class="btn-row">
         <button class="op-btn" onclick="openTfToSsModal()">Вход–Выход W(s) ➔ (A, B, C)</button>
         <button class="op-btn purple" onclick="openSsToTfModal()">(A, B, C) ➔ Вход–Выход W(s)</button>
       </div>
-      <div class="sec-header">Высшие матричные функции от [A (${state.tauN}×${state.tauN})]</div>
+      <div class="sec-header">Высшие матричные функции от [${tName} (${state.tauN}×${state.tauN})]</div>
       <div class="btn-row">
         <button class="op-btn" onclick="showMatrixResult(math.matrixExponential(getParsedMatrix(0)), 'Экспонента e^A')">e^A</button>
         <button class="op-btn" onclick="showMatrixResult(math.matrixLog(getParsedMatrix(0)), 'Логарифм ln(A)')">ln(A)</button>
@@ -894,6 +937,94 @@ function opTernary(type, title) {
   const fn = type === 'add' ? math.add.bind(math) : type === 'sub' ? math.subtract.bind(math) : math.multiply.bind(math);
   const ab = fn(a, b); showMatrixResult(ab ? fn(ab, c) : null, title);
 }
+function opAddBmulC() {
+  const a = getParsedMatrix(0), b = getParsedMatrix(1), c = getParsedMatrix(2);
+  const bc = math.multiply(b, c);
+  showMatrixResult(bc ? math.add(a, bc) : null, "A + B × C");
+}
+
+// --- ПОЛИНОМ ОТ МАТРИЦЫ P(A) (СХЕМА ГОРНЕРА, КАК В ANDROID) ---
+function evaluateMatrixPolynomial(mat, coeffsHighToLow) {
+  const n = mat.length;
+  if (!n || mat.some(r => r.length !== n)) throw new Error("Полином определён только для квадратных матриц!");
+  if (!coeffsHighToLow || !coeffsHighToLow.length) throw new Error("Введите хотя бы один коэффициент полинома");
+  const id = math.identityMatrix(n);
+  let res = math.multiplyScalar(id, coeffsHighToLow[0]);
+  for (let i = 1; i < coeffsHighToLow.length; i++) {
+    const prod = math.multiply(res, mat);
+    if (!prod) throw new Error("Переполнение при вычислении P(A)");
+    res = math.add(prod, math.multiplyScalar(id, coeffsHighToLow[i]));
+    if (!res) throw new Error("Ошибка сложения в схеме Горнера");
+  }
+  return res;
+}
+
+const polyDialogState = { coeffsStr: "2, -3, 5" };
+
+function buildMatrixPolyFormulaStr(coeffs, activeName) {
+  const deg = coeffs.length - 1, terms = [];
+  coeffs.forEach((v, i) => {
+    const p = deg - i;
+    if (Math.abs(v) < 1e-9) return;
+    const sgn = v < 0 && terms.length ? " − " : v < 0 ? "−" : terms.length ? " + " : "";
+    const mag = formatSymbolic(Math.abs(v));
+    const term = p === 0 ? `${mag}·I`
+      : p === 1 ? (mag === "1" ? activeName : `${mag}·${activeName}`)
+      : (mag === "1" ? `${activeName}${toSuperscriptStr(p)}` : `${mag}·${activeName}${toSuperscriptStr(p)}`);
+    terms.push(sgn + term);
+  });
+  return `P(${activeName}) = ` + (terms.length ? terms.join("") : "0");
+}
+
+function parsePolyCoeffsStr(raw) {
+  const parts = String(raw || "").replace(/[−–]/g, "-").split(/[,;\s]+/).filter(Boolean);
+  return parts.length ? parts.map(parseSmartCell) : [0];
+}
+
+function updateMatrixPolyPreview() {
+  const box = document.getElementById("matrixPolyPreviewBox");
+  if (!box) return;
+  const activeName = ["A", "B", "C"][state.selTab];
+  box.textContent = buildMatrixPolyFormulaStr(parsePolyCoeffsStr(polyDialogState.coeffsStr), activeName);
+}
+
+function openMatrixPolyModal() {
+  const activeName = ["A", "B", "C"][state.selTab];
+  openModal(
+    `Полином от матрицы P(${activeName})`,
+    `<p style="font-size:12px;color:var(--text-dim);margin:0 0 8px;">Введите коэффициенты от старшей степени к младшей (через запятую или пробел):</p>
+     <input class="pole-input" style="width:100%;font-family:monospace;margin-bottom:10px;" value="${polyDialogState.coeffsStr}"
+       oninput="polyDialogState.coeffsStr=this.value;updateMatrixPolyPreview()"
+       onkeydown="if(event.key==='Enter')runMatrixPolyFromModal()" />
+     <div id="matrixPolyPreviewBox" style="background:#0B1322;border:1px solid var(--border-col);border-radius:10px;padding:10px;text-align:center;color:var(--emerald);font-weight:800;font-family:monospace;font-size:14px;"></div>`,
+    `<button class="small-btn" onclick="closeModal()">Отмена</button>
+     <button class="op-btn" style="height:36px;flex:0 0 130px;" onclick="runMatrixPolyFromModal()">Вычислить</button>`
+  );
+  updateMatrixPolyPreview();
+}
+
+function runMatrixPolyFromModal() {
+  const activeName = ["A", "B", "C"][state.selTab];
+  try {
+    const coeffs = parsePolyCoeffsStr(polyDialogState.coeffsStr);
+    const mat = getParsedMatrix();
+    const res = evaluateMatrixPolynomial(mat, coeffs);
+    const preview = buildMatrixPolyFormulaStr(coeffs, activeName);
+    const rep = [
+      "ВЫЧИСЛЕНИЕ ПОЛИНОМА ОТ МАТРИЦЫ (СХЕМА ГОРНЕРА):",
+      preview,
+      `Степень полинома: d = ${coeffs.length - 1}`,
+      "════════════════════════════════",
+      `Результат P(${activeName}) (${res.length}×${res[0].length}):`,
+      formatMatrixAligned(res, false)
+    ].join("\n");
+    closeModal();
+    showTextResult(`Полином ${preview}`, rep, res);
+  } catch (e) {
+    closeModal();
+    showTextResult(`Ошибка P(${activeName})`, e.message || "Ошибка вычисления полинома", null, null, true);
+  }
+}
 function opDot() {
   const d = math.dotProduct(getParsedMatrix(0), getParsedMatrix(1));
   if (d === null) showTextResult("Скалярное произведение", "Размеры векторов A и B не совпадают!", null, null, true);
@@ -994,6 +1125,7 @@ function openFlowModal() {
 const dialogState = {
   poles: ["-1", "-1", "-1", "-1", "-1", "-1", "-1"],
   obsPoles: ["-2", "-2", "-2", "-2", "-2", "-2", "-2"],
+  modalMethod: 0, // 0 = По столбцам, 1 = Фробениус, 2 = Сразу все
   lqrQ: Array.from({ length: 7 }, (_, r) => Array.from({ length: 7 }, (_, c) => (r === c ? "1" : "0"))),
   lqrR: Array.from({ length: 7 }, (_, r) => Array.from({ length: 7 }, (_, c) => (r === c ? "1" : "0")))
 };
@@ -1066,18 +1198,30 @@ function openModalControlDialog() {
 }
 
 function renderModalControlContent() {
-  const n = state.tauN;
-  openModal("Модальное управление (K)",
-    `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-      <span style="font-size:14px;font-weight:600;">Размер n:</span>
-      <button class="cnt-btn" ${n <= 2 ? "disabled" : ""} onclick="setDims(0, ${n - 1}, ${n - 1});renderModalControlContent()">−</button>
-      <span style="font-weight:800;font-size:15px;">${n}×${n}</span>
-      <button class="cnt-btn" ${n >= 7 ? "disabled" : ""} onclick="setDims(0, ${n + 1}, ${n + 1});renderModalControlContent()">+</button>
+  const n = state.tauN, m = state.tauM, meth = dialogState.modalMethod;
+  openModal("Модальное управление (K и Θ)",
+    `<div style="font-size:11.5px;color:var(--text-dim);font-weight:600;margin-bottom:5px;">Способ синтеза регулятора:</div>
+    <div class="quick-row" style="margin-top:0;margin-bottom:10px;">
+      <button class="q-chip ${meth === 0 ? 'q-cyan' : ''}" onclick="dialogState.modalMethod=0;renderModalControlContent()">По столбцам</button>
+      <button class="q-chip ${meth === 1 ? 'q-purple' : ''}" onclick="dialogState.modalMethod=1;renderModalControlContent()">Фробениус</button>
+      <button class="q-chip ${meth === 2 ? 'q-emerald' : ''}" onclick="dialogState.modalMethod=2;renderModalControlContent()">Сразу все</button>
+    </div>
+    <div class="dim-row">
+      <div class="dim-card"><span class="dim-label">n:</span><div class="counter-wrap">
+        <button class="cnt-btn" ${n <= 2 ? "disabled" : ""} onclick="setDims(0, ${n - 1}, ${n - 1});renderModalControlContent()">−</button>
+        <span class="cnt-val" style="color:var(--cyan);">${n}</span>
+        <button class="cnt-btn" ${n >= 7 ? "disabled" : ""} onclick="setDims(0, ${n + 1}, ${n + 1});renderModalControlContent()">+</button>
+      </div></div>
+      <div class="dim-card"><span class="dim-label">Входов m:</span><div class="counter-wrap">
+        <button class="cnt-btn" ${m <= 1 ? "disabled" : ""} onclick="setDims(1, ${n}, ${m - 1});renderModalControlContent()">−</button>
+        <span class="cnt-val" style="color:var(--purple);">${m}</span>
+        <button class="cnt-btn" ${m >= 7 ? "disabled" : ""} onclick="setDims(1, ${n}, ${m + 1});renderModalControlContent()">+</button>
+      </div></div>
     </div>
     <div style="color:var(--cyan);font-weight:700;font-size:13px;">A (${n}×${n})</div>
     ${buildModalMatrixHtml('mainA', n, n, (i, j) => state.matrices[0][i][j], 'var(--cyan)')}
-    <div style="color:var(--purple);font-weight:700;font-size:13px;">B (${n}×1)</div>
-    ${buildModalMatrixHtml('mainB1', n, 1, (i) => state.matrices[1][i][0], 'var(--purple)')}
+    <div style="color:var(--purple);font-weight:700;font-size:13px;">B (${n}×${m})</div>
+    ${buildModalMatrixHtml('mainB', n, m, (i, j) => state.matrices[1][i][j], 'var(--purple)')}
     <div id="modalPolesLiveBox"></div>`,
     `<button class="small-btn" onclick="closeModal()">Отмена</button>
      <button class="op-btn purple" style="height:36px;flex:0 0 130px;" onclick="runModalControlCalc()">Рассчитать</button>`);
@@ -1088,7 +1232,7 @@ function updateModalPolesLiveSection() {
   const container = document.getElementById("modalPolesLiveBox"); if (!container) return;
   const n = state.tauN; let eigs = [], flags = new Array(n).fill(true), ctrlRank = n;
   try {
-    const aMat = getParsedMatrix(0), bMat = Array.from({ length: n }, (_, r) => [parseSmartCell(state.matrices[1][r][0])]);
+    const aMat = getParsedMatrix(0), bMat = getParsedMatrix(1);
     eigs = math.eigenvalues(aMat); flags = math.getControllableModeFlags(aMat, bMat, eigs); ctrlRank = flags.filter(Boolean).length;
   } catch (_) {}
   const stTxt = ctrlRank === n ? `✅ Полностью управляема (rank W_c = ${ctrlRank})` : ctrlRank > 0 ? `⚠️ Частично управляема: управляемых мод ${ctrlRank} из ${n}` : `❌ Неуправляема`;
@@ -1196,8 +1340,114 @@ function runLqrFromModal() {
     const r = Array.from({ length: m }, (_, i) => Array.from({ length: m }, (_, j) => parseSmartCell(dialogState.lqrR[i][j])));
     const [pMat, kMat] = math.solveLQR(a, b, q, r);
     closeModal();
-    showTextResult("LQR — Оптимальное управление", `Решение уравнения Риккати P (${n}×${n}):\n${formatMatrixAligned(pMat)}\n\nМатрица обратной связи K = R⁻¹BᵀP (${m}×${n}):\n${formatMatrixAligned(kMat)}\n\nЗакон управления: u = −Kx`, kMat);
+    showTextResult("LQR — Оптимальное управление (CARE)", `Решение уравнения Риккати P (${n}×${n}):\n${formatMatrixAligned(pMat)}\n\nМатрица обратной связи K = R⁻¹BᵀP (${m}×${n}):\n${formatMatrixAligned(kMat)}\n\nЗакон управления: u = −Kx`, kMat);
   } catch (e) { showToast(e.message || "Ошибка расчёта LQR"); }
+}
+
+// --- ДИСКРЕТНОЕ LQR-УПРАВЛЕНИЕ (DARE — АЛГОРИТМ УДВОЕНИЯ SDA, КАК В ANDROID) ---
+function solveDiscreteLQR(matA, matB, matQ, matR) {
+  const n = matA.length, m = matB[0].length;
+  const rInv = math.inverse(matR);
+  if (!rInv) throw new Error("Матрица R вырождена (требуется R > 0)");
+  const id = math.identityMatrix(n);
+
+  let ak = matA.map(r => [...r]);
+  let gk = math.multiply(math.multiply(matB, rInv), math.transpose(matB));
+  let hk = matQ.map(r => [...r]);
+
+  let converged = false;
+  for (let iter = 0; iter < 60; iter++) {
+    const gh = math.multiply(gk, hk);
+    const invIgh = math.inverse(math.add(id, gh));
+    if (!invIgh) throw new Error("Вырождение (I + G·H) в DARE");
+    const akNext = math.multiply(math.multiply(ak, invIgh), ak);
+    const akT = math.transpose(ak);
+    const gkNext = math.add(gk, math.multiply(math.multiply(math.multiply(ak, invIgh), gk), akT));
+    const hkNext = math.add(hk, math.multiply(math.multiply(math.multiply(akT, hk), invIgh), ak));
+    const delta = math.norm(math.subtract(hkNext, hk));
+    const scale = Math.max(1.0, math.norm(hkNext));
+    ak = akNext; gk = gkNext; hk = hkNext;
+    if (delta <= 1e-11 * scale) { converged = true; break; }
+  }
+  if (!converged) throw new Error("Дискретное уравнение Риккати (DARE) не сошлось — проверьте стабилизируемость (A,B) и Q ≥ 0, R > 0.");
+
+  const pMat = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => 0.5 * (hk[i][j] + hk[j][i])));
+  const bT = math.transpose(matB), aT = math.transpose(matA);
+  const btP = math.multiply(bT, pMat);
+  const sMat = math.add(matR, math.multiply(btP, matB));
+  const sInv = math.inverse(sMat);
+  if (!sInv) throw new Error("Матрица R + BᵀPB необратима");
+  const kMat = math.multiply(math.multiply(sInv, btP), matA);
+
+  const atPa = math.multiply(math.multiply(aT, pMat), matA);
+  const atPbK = math.multiply(math.multiply(math.multiply(aT, pMat), matB), kMat);
+  const rhs = math.subtract(math.add(matQ, atPa), atPbK);
+  const relRes = math.norm(math.subtract(pMat, rhs)) / Math.max(1.0, math.norm(pMat));
+  if (!Number.isFinite(relRes) || relRes > 1e-4) {
+    throw new Error(`Высокая невязка DARE (${relRes.toExponential(2)}) — проверьте матрицы Q ≥ 0 и R > 0`);
+  }
+
+  const cl = math.subtract(matA, math.multiply(matB, kMat));
+  const poles = math.eigenvalues(cl);
+  const rho = poles.reduce((mx, p) => Math.max(mx, p.abs()), 0.0);
+  return { pMat, kMat, closedLoop: cl, closedPoles: poles, spectralRadius: rho, relativeResidual: relRes };
+}
+
+function openDiscreteLqrModal() {
+  const n = state.tauN, m = state.tauM;
+  openModal("Дискретный LQR (DARE)",
+    `<div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px;">x(k+1) = Ax(k) + Bu(k),  u(k) = −Kx(k)</div>
+    <div class="dim-row">
+      <div class="dim-card"><span class="dim-label">Состояния (n):</span><div class="counter-wrap">
+        <button class="cnt-btn" ${n <= 2 ? "disabled" : ""} onclick="setDims(0, ${n - 1}, ${n - 1});openDiscreteLqrModal()">−</button>
+        <span class="cnt-val" style="color:var(--cyan);">${n}</span>
+        <button class="cnt-btn" ${n >= 7 ? "disabled" : ""} onclick="setDims(0, ${n + 1}, ${n + 1});openDiscreteLqrModal()">+</button>
+      </div></div>
+      <div class="dim-card"><span class="dim-label">Входов (m):</span><div class="counter-wrap">
+        <button class="cnt-btn" ${m <= 1 ? "disabled" : ""} onclick="setDims(1, ${n}, ${m - 1});openDiscreteLqrModal()">−</button>
+        <span class="cnt-val" style="color:var(--purple);">${m}</span>
+        <button class="cnt-btn" ${m >= 7 ? "disabled" : ""} onclick="setDims(1, ${n}, ${m + 1});openDiscreteLqrModal()">+</button>
+      </div></div>
+    </div>
+    <div style="color:var(--cyan);font-weight:700;font-size:13px;">A (${n}×${n})</div>
+    ${buildModalMatrixHtml('mainA', n, n, (i, j) => state.matrices[0][i][j], 'var(--cyan)')}
+    <div style="color:var(--purple);font-weight:700;font-size:13px;">B (${n}×${m})</div>
+    ${buildModalMatrixHtml('mainB', n, m, (i, j) => state.matrices[1][i][j], 'var(--purple)')}
+    <div style="color:var(--amber);font-weight:700;font-size:13px;">Q (${n}×${n}, Q ≥ 0)</div>
+    ${buildModalMatrixHtml('lqrQ', n, n, (i, j) => dialogState.lqrQ[i][j], 'var(--amber)')}
+    <div style="color:var(--purple);font-weight:700;font-size:13px;">R (${m}×${m}, R > 0)</div>
+    ${buildModalMatrixHtml('lqrR', m, m, (i, j) => dialogState.lqrR[i][j], 'var(--purple)')}`,
+    `<button class="small-btn" onclick="closeModal()">Отмена</button>
+     <button class="op-btn" style="height:36px;flex:0 0 130px;" onclick="runDiscreteLqrFromModal()">Рассчитать</button>`);
+}
+
+function runDiscreteLqrFromModal() {
+  try {
+    const n = state.tauN, m = state.tauM, a = getParsedMatrix(0), b = getParsedMatrix(1);
+    const q = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => parseSmartCell(dialogState.lqrQ[i][j])));
+    const r = Array.from({ length: m }, (_, i) => Array.from({ length: m }, (_, j) => parseSmartCell(dialogState.lqrR[i][j])));
+    const res = solveDiscreteLQR(a, b, q, r);
+    const stabLine = res.spectralRadius < 1 - 1e-7
+      ? `✅ Замкнутая дискретная система УСТОЙЧИВА: ρ(A − BK) = ${formatNumber(res.spectralRadius, 4)} < 1`
+      : `⚠️ ρ(A − BK) = ${formatNumber(res.spectralRadius, 4)} ≥ 1`;
+    const rep = [
+      "ДИСКРЕТНЫЙ LQR — УРАВНЕНИЕ РИККАТИ (DARE):",
+      "P = Q + AᵀPA − AᵀPB(R + BᵀPB)⁻¹BᵀPA",
+      `Относительная невязка: ${res.relativeResidual.toExponential(2)}`,
+      "════════════════════════════════",
+      `Решение DARE P (${n}×${n}):`,
+      formatMatrixAligned(res.pMat, false),
+      `Матрица обратной связи K = (R + BᵀPB)⁻¹BᵀPA (${m}×${n}):`,
+      formatMatrixAligned(res.kMat, false),
+      "════════════════════════════════",
+      `Замкнутая матрица A − BK (${n}×${n}):`,
+      formatMatrixAligned(res.closedLoop, false),
+      `Полюса замкнутой системы: { ${res.closedPoles.join(", ")} }`,
+      stabLine
+    ].join("\n");
+    closeModal();
+    showTextResult("Дискретный LQR (DARE)", rep, res.kMat);
+  } catch (e) { showToast(e.message || "Ошибка расчёта DARE"); }
 }
 
 const tfDialogState = { n: 3, num: ["0", "0", "0", "1", "0", "0", "0", "0"], den: ["1", "6", "11", "6", "0", "0", "0", "0"], autoLoad: true };
@@ -1344,25 +1594,267 @@ function openSsToTfModal() {
      <button class="op-btn purple" style="height:36px;flex:0 0 150px;" onclick="closeModal();runSsToTfCalc()">Рассчитать W(s)</button>`);
 }
 
+function pickTargetSubset(pending, count) {
+  if (count <= 0 || !pending.length) return [];
+  const reals = [], pairs = [], used = new Array(pending.length).fill(false);
+  for (let i = 0; i < pending.length; i++) {
+    if (used[i]) continue;
+    const p = pending[i];
+    if (Math.abs(p.im) < 1e-5) { reals.push(p); used[i] = true; }
+    else {
+      let conjIdx = -1;
+      for (let j = i + 1; j < pending.length; j++) {
+        if (!used[j] && Math.abs(pending[j].re - p.re) < 1e-4 && Math.abs(pending[j].im + p.im) < 1e-4) { conjIdx = j; break; }
+      }
+      if (conjIdx !== -1) { pairs.push([p, pending[conjIdx]]); used[i] = true; used[conjIdx] = true; }
+      else { reals.push(p); used[i] = true; }
+    }
+  }
+  const chosen = []; let rem = count;
+  if (rem % 2 === 1 && reals.length) { chosen.push(reals.shift()); rem--; }
+  while (rem >= 2 && pairs.length) { const [a, b] = pairs.shift(); chosen.push(a, b); rem -= 2; }
+  while (rem >= 1 && reals.length) { chosen.push(reals.shift()); rem--; }
+  while (rem >= 2 && pairs.length) { const [a, b] = pairs.shift(); chosen.push(a, b); rem -= 2; }
+  for (const ch of chosen) {
+    const idx = pending.findIndex(x => x.minus(ch).abs() < 1e-6);
+    if (idx !== -1) pending.splice(idx, 1);
+  }
+  return chosen;
+}
+
+function cleanIntegerVector(v) {
+  const maxAbs = Math.max(0, ...v.map(Math.abs));
+  if (maxAbs < 1e-9) return v;
+  const firstNz = v.find(x => Math.abs(x) > 1e-4 * maxAbs) ?? 1.0;
+  const base = v.map(x => x * (firstNz < 0 ? -1 : 1));
+  const minNz = Math.min(...base.filter(x => Math.abs(x) > 1e-4 * maxAbs).map(Math.abs));
+  const norm = base.map(x => x / (minNz || 1.0));
+  for (let mult = 1; mult <= 12; mult++) {
+    const cand = norm.map(x => x * mult);
+    if (cand.every(x => Math.abs(x - Math.round(x)) < 1e-3)) {
+      return cand.map(x => { const r = Math.round(x); return Math.abs(r) < 1e-9 ? 0 : r; });
+    }
+  }
+  return norm;
+}
+
+function buildLeftEigenTransform(matA, movedModes) {
+  if (movedModes.some(p => Math.abs(p.im) > 1e-4)) return null;
+  const n = matA.length, aT = math.transpose(matA), rows = [], eigPairs = [];
+  for (const lam of movedModes) {
+    const shifted = Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => aT[r][c] - (r === c ? lam.re : 0)));
+    const basis = math.realNullspaceBasis(shifted);
+    let picked = null;
+    for (const rawV of basis) {
+      const cv = cleanIntegerVector(rawV);
+      if (math.rank([...rows, cv]) > rows.length) { picked = cv; break; }
+    }
+    if (!picked) return null;
+    rows.push(picked); eigPairs.push([lam, picked]);
+  }
+  const order = rows.length === 1 ? [...Array.from({ length: n - 1 }, (_, i) => i + 1), 0] : Array.from({ length: n }, (_, i) => i);
+  for (const k of order) {
+    if (rows.length === n) break;
+    const eRow = Array.from({ length: n }, (_, c) => (c === k ? 1 : 0));
+    if (math.rank([...rows, eRow]) > rows.length) rows.push(eRow);
+  }
+  if (rows.length !== n) return null;
+  const pInv = rows, pMat = math.inverse(pInv);
+  if (!pMat) return null;
+  return { eigPairs, pInv, pMat };
+}
+
+function buildAckermannFormulaReport(matA, matB, desiredPoles, method = 0) {
+  const n = matA.length;
+  const activeCols = [];
+  for (let c = 0; c < matB[0].length; c++) {
+    if (matB.some(r => Math.abs(r[c]) > 1e-12)) activeCols.push(c);
+  }
+  const m = Math.max(1, activeCols.length);
+  const cleanB = Array.from({ length: n }, (_, r) => Array.from({ length: m }, (_, j) => matB[r][activeCols[j] ?? 0]));
+  const wcAll = math.controllability(matA, cleanB), rAll = math.rank(wcAll), openEigs = math.eigenvalues(matA);
+
+  const polyCoeffsFromPoles = (poles) => {
+    let coeffs = [new Complex(1)];
+    for (const p of poles) {
+      const nx = Array.from({ length: coeffs.length + 1 }, () => new Complex(0));
+      for (let i = 0; i < coeffs.length; i++) { nx[i] = nx[i].plus(coeffs[i]); nx[i + 1] = nx[i + 1].minus(coeffs[i].times(p)); }
+      coeffs = nx;
+    }
+    return coeffs.map(c => c.re);
+  };
+
+  const findCyclicG = () => {
+    if (m === 1) return { gVec: [1.0], bEff: cleanB };
+    for (let c = 0; c < m; c++) {
+      const sb = cleanB.map(r => [r[c]]);
+      if (math.rank(math.controllability(matA, sb)) === rAll) {
+        return { gVec: Array.from({ length: m }, (_, i) => (i === c ? 1 : 0)), bEff: sb };
+      }
+    }
+    const cands = [
+      Array.from({ length: m }, () => 1),
+      Array.from({ length: m }, (_, j) => j + 1),
+      Array.from({ length: m }, (_, j) => (j % 2 === 0 ? 1 : -1)),
+      Array.from({ length: m }, (_, j) => (j + 2) * (j % 2 === 0 ? 1 : -1))
+    ];
+    for (const g of cands) {
+      const bg = Array.from({ length: n }, (_, r) => [g.reduce((s, gv, c) => s + cleanB[r][c] * gv, 0)]);
+      if (math.rank(math.controllability(matA, bg)) === rAll) return { gVec: g, bEff: bg };
+    }
+    throw new Error("Не удалось подобрать единый вектор g для одновременного сдвига. Выберите способ «По столбцам».");
+  };
+
+  // СПОСОБ 1: ФРОБЕНИУС
+  if (method === 1) {
+    if (rAll !== n) throw new Error(`Синтез через форму Фробениуса требует полной управляемости (rank = ${rAll} < ${n}).`);
+    const { gVec, bEff } = findCyclicG();
+    const wcEff = math.controllability(matA, bEff);
+    const [aTilde, bTilde, tMat] = math.frobeniusForm(matA, bEff);
+    const tInv = math.inverse(tMat);
+    if (!tInv) throw new Error("Матрица T вырождена.");
+    const desCoeffs = polyCoeffsFromPoles(desiredPoles);
+    const kTilde = [Array.from({ length: n }, (_, j) => desCoeffs[n - j] + aTilde[n - 1][j])];
+    const kEff = math.multiply(kTilde, tInv);
+    const finalK = Array.from({ length: m }, (_, r) => Array.from({ length: n }, (_, c) => gVec[r] * kEff[0][c]));
+    const finalTheta = math.multiplyScalar(finalK, -1);
+    const clMat = math.subtract(matA, math.multiply(cleanB, finalK));
+    const clSpec = math.eigenvalues(clMat);
+    const lines = ["МОДАЛЬНОЕ УПРАВЛЕНИЕ ЧЕРЕЗ ФОРМУ ФРОБЕНИУСА:"];
+    if (m > 1) lines.push(`Вектор свёртки g = [ ${gVec.map(v => formatSymbolic(v)).join(", ")} ]ᵀ ➔ b_экв = B·g:\n` + formatMatrixAligned(bEff, true));
+    lines.push(`1) Матрица управляемости W_c (rank = ${rAll} из ${n}):\n` + formatMatrixAligned(wcEff, true));
+    lines.push("Матрица перехода T (x = Tz):\n" + formatMatrixAligned(tMat, true));
+    lines.push("Обратная матрица T⁻¹:\n" + formatMatrixAligned(tInv, true));
+    lines.push("2) Форма Фробениуса Ã = T⁻¹AT:\n" + formatMatrixAligned(aTilde, true));
+    lines.push("Каноническая матрица B̃ = T⁻¹B:\n" + formatMatrixAligned(bTilde, true));
+    lines.push(`3) Желаемый многочлен: φ(λ) = ${formatPolyS(desCoeffs, "λ")}`);
+    lines.push("Регулятор в базисе Фробениуса K̃ = [α₀−a₀, …, αₙ₋₁−aₙ₋₁]:\n" + formatMatrixAligned(kTilde, true));
+    lines.push("════════════════════════════════");
+    lines.push("4) Итоговый регулятор (K = K̃·T⁻¹, Θ = −K):");
+    lines.push("Матрица Θ (для u = Θx):\n" + formatMatrixAligned(finalTheta, true));
+    lines.push("Матрица K (для u = −Kx):\n" + formatMatrixAligned(finalK, true));
+    lines.push("Замкнутая матрица A_замкн = A + BΘ:\n" + formatMatrixAligned(clMat, true));
+    lines.push(`Проверка спектра: λ* = { ${clSpec.join(", ")} }`);
+    return { report: lines.join("\n"), kMat: finalK };
+  }
+
+  // СПОСОБ 2: СРАЗУ ВСЕ (MIMO / АККЕРМАН)
+  if (method === 2 || m === 1) {
+    const { gVec, bEff } = m > 1 ? findCyclicG() : { gVec: [1.0], bEff: cleanB };
+    const kEff = math.ackermann(matA, bEff, desiredPoles);
+    const finalK = Array.from({ length: m }, (_, r) => Array.from({ length: n }, (_, c) => gVec[r] * kEff[0][c]));
+    const finalTheta = math.multiplyScalar(finalK, -1);
+    const clMat = math.subtract(matA, math.multiply(cleanB, finalK));
+    const clSpec = math.eigenvalues(clMat);
+    const wcEff = math.controllability(matA, bEff);
+    const lines = [m > 1 ? "ОДНОВРЕМЕННЫЙ МОДАЛЬНЫЙ СДВИГ (MIMO + АККЕРМАН):" : "МОДАЛЬНОЕ УПРАВЛЕНИЕ (ФОРМУЛА АККЕРМАНА):"];
+    lines.push("K = [ 0 … 0 1 ] · W_c⁻¹ · φ(A)");
+    if (m > 1) lines.push(`Вектор объединения входов g = [ ${gVec.map(v => formatSymbolic(v)).join(", ")} ]ᵀ ➔ b_экв = B·g:\n` + formatMatrixAligned(bEff, true));
+    lines.push(`1) Матрица управляемости W_c (rank = ${rAll} из ${n}):\n` + formatMatrixAligned(wcEff, true));
+    if (rAll === n) {
+      const inv = math.inverse(wcEff);
+      if (inv) {
+        lines.push("Обратная матрица W_c⁻¹:\n" + formatMatrixAligned(inv, true));
+        lines.push("Последняя строка qᵀ = [0 … 0 1]·W_c⁻¹:\n" + formatMatrixAligned([inv[n - 1]], true));
+      }
+      const desCoeffs = polyCoeffsFromPoles(desiredPoles);
+      const phiA = evaluateMatrixPolynomial(matA, desCoeffs);
+      lines.push(`2) Желаемый многочлен: φ(λ) = ${formatPolyS(desCoeffs, "λ")}`);
+      lines.push("Матричный полином φ(A):\n" + formatMatrixAligned(phiA, true));
+    }
+    lines.push("════════════════════════════════");
+    lines.push("3) Итоговый регулятор:");
+    lines.push("Матрица Θ = −K (для u = Θx):\n" + formatMatrixAligned(finalTheta, true));
+    lines.push("Матрица K (для u = −Kx):\n" + formatMatrixAligned(finalK, true));
+    lines.push("Замкнутая матрица A_замкн = A + BΘ:\n" + formatMatrixAligned(clMat, true));
+    lines.push(`Проверка спектра: λ* = { ${clSpec.join(", ")} }`);
+    return { report: lines.join("\n"), kMat: finalK };
+  }
+
+  // СПОСОБ 0: ПОСЛЕДОВАТЕЛЬНО ПО СТОЛБЦАМ B₁, B₂...
+  const colReports = [];
+  for (let j = 0; j < m; j++) {
+    const bj = cleanB.map(r => [r[j]]);
+    const wcj = math.controllability(matA, bj), rj = math.rank(wcj);
+    const fj = math.getControllableModeFlags(matA, bj, openEigs);
+    const moved = openEigs.filter((_, idx) => fj[idx]);
+    colReports.push(`Матрица C_${j + 1} для B_${j + 1}: rank = ${rj} (упр. dim=${rj}, неупр. dim=${n - rj}) ➔ двигает { ${moved.length ? moved.join(", ") : "∅"} }:\n` + formatMatrixAligned(wcj, true));
+  }
+  let aCur = matA.map(r => [...r]);
+  const pendingTargets = [...desiredPoles], fixedTargets = [], thetaRows = Array.from({ length: m }, () => new Array(n).fill(0));
+  const stepLogs = []; let sequentialOk = true;
+  for (let j = 0; j < m; j++) {
+    if (!pendingTargets.length) break;
+    const bj = cleanB.map(r => [r[j]]), curEigs = math.eigenvalues(aCur), flags = math.getControllableModeFlags(aCur, bj, curEigs);
+    const unplaced = [], tempFixed = [...fixedTargets];
+    for (let idx = 0; idx < curEigs.length; idx++) {
+      if (!flags[idx]) continue;
+      const mf = tempFixed.findIndex(x => x.minus(curEigs[idx]).abs() < 1e-3);
+      if (mf !== -1) tempFixed.splice(mf, 1); else unplaced.push(idx);
+    }
+    if (!unplaced.length) continue;
+    const chosen = pickTargetSubset(pendingTargets, unplaced.length);
+    if (chosen.length !== unplaced.length) { sequentialOk = false; break; }
+    const stepPoles = [...curEigs], movedFrom = unplaced.map(i => curEigs[i]);
+    unplaced.forEach((eigIdx, k) => { stepPoles[eigIdx] = chosen[k]; });
+    let kStep = null;
+    try { kStep = math.ackermann(aCur, bj, stepPoles); } catch (_) { kStep = null; }
+    if (!kStep) { sequentialOk = false; break; }
+    const thStep = kStep[0].map(v => -v);
+    thetaRows[j] = thStep;
+    const leftTrans = buildLeftEigenTransform(aCur, movedFrom);
+    const aNext = math.subtract(aCur, math.multiply(bj, kStep)), nextEigs = math.eigenvalues(aNext);
+    const stepNo = stepLogs.length + 1;
+    const sLines = [`ШАГ ${stepNo} (вектор B_${j + 1}): сдвиг { ${movedFrom.join(", ")} } ➔ { ${chosen.join(", ")} }`];
+    if (leftTrans) {
+      const { eigPairs, pInv, pMat } = leftTrans;
+      const aHat = math.multiply(math.multiply(pInv, aCur), pMat), bHat = math.multiply(pInv, bj), thHat = math.multiply([thStep], pMat);
+      eigPairs.forEach(([lam, vec], idx) => sLines.push(`• Левый собств. вектор (Aᵀv = λv) для λ = ${lam}: v_${idx + 1} = [ ${vec.map(v => formatSymbolic(v)).join(", ")} ]ᵀ`));
+      sLines.push("Матрица P⁻¹ (из левых собств. векторов):\n" + formatMatrixAligned(pInv, true));
+      sLines.push("Обратная матрица перехода P:\n" + formatMatrixAligned(pMat, true));
+      sLines.push("Блочно-треугольная матрица Â = P⁻¹ A P:\n" + formatMatrixAligned(aHat, true));
+      sLines.push(`Преобразованный вектор B̂_${j + 1} = P⁻¹ B_${j + 1}:\n` + formatMatrixAligned(bHat, true));
+      sLines.push(`Регулятор в новом базисе Θ̂_${j + 1}:\n` + formatMatrixAligned(thHat, true));
+    }
+    sLines.push(`Обратный переход Θ_${j + 1} = Θ̂_${j + 1}·P⁻¹:\n` + formatMatrixAligned([thStep], true));
+    sLines.push(`Обновлённая матрица A_c${stepNo} = A + B_${j + 1}·Θ_${j + 1} (спектр: { ${nextEigs.join(", ")} }):\n` + formatMatrixAligned(aNext, true));
+    aCur = aNext; fixedTargets.push(...chosen); stepLogs.push(sLines.join("\n"));
+  }
+  let finalK, finalTheta;
+  if (sequentialOk && !pendingTargets.length) {
+    finalTheta = thetaRows; finalK = math.multiplyScalar(thetaRows, -1);
+  } else {
+    finalK = math.ackermann(matA, cleanB, desiredPoles); finalTheta = math.multiplyScalar(finalK, -1);
+    stepLogs.length = 0; stepLogs.push(`• Моды потребовали одновременного сдвига по всей матрице B (${n}×${m}).`);
+  }
+  const finalCl = math.subtract(matA, math.multiply(cleanB, finalK)), finalSpec = math.eigenvalues(finalCl);
+  const lines = [
+    "МОДАЛЬНОЕ УПРАВЛЕНИЕ (ПОСЛЕДОВАТЕЛЬНО ПО СТОЛБЦАМ B):",
+    "1) ПРОВЕРКА УПРАВЛЯЕМОСТИ:",
+    `Общая матрица C(A, B): rank = ${rAll} из ${n}` + (rAll === n ? " (полностью управляема)" : " (частично управляема)"),
+    formatMatrixAligned(wcAll, true),
+    ...colReports,
+    "════════════════════════════════",
+    "2) ПОСЛЕДОВАТЕЛЬНЫЙ МОДАЛЬНЫЙ СДВИГ (ЛЕВЫЕ СОБСТВ. ВЕКТОРЫ):",
+    stepLogs.join("\n────────────────────────────────\n"),
+    "════════════════════════════════",
+    "3) ИТОГОВЫЙ РЕГУЛЯТОР:",
+    "Матрица Θ (для u = Θx):\n" + formatMatrixAligned(finalTheta, true),
+    "Матрица K = −Θ (для u = −Kx):\n" + formatMatrixAligned(finalK, true),
+    "Итоговая замкнутая матрица A_замкн = A + BΘ:\n" + formatMatrixAligned(finalCl, true),
+    `Проверка спектра (A + BΘ): λ* = { ${finalSpec.join(", ")} }`
+  ];
+  return { report: lines.join("\n"), kMat: finalK };
+}
+
 function runModalControlCalc() {
   try {
-    const n = state.tauN, a = getParsedMatrix(0), b = Array.from({ length: n }, (_, r) => [parseSmartCell(state.matrices[1][r][0])]);
+    const a = getParsedMatrix(0), b = getParsedMatrix(1);
     const eigs = math.eigenvalues(a), flags = math.getControllableModeFlags(a, b, eigs);
-    const r = flags.filter(Boolean).length;
     const poles = eigs.map((orig, i) => flags[i] ? parseSinglePole(dialogState.poles[i]) : orig);
-    const kMat = math.ackermann(a, b, poles), theta = math.multiplyScalar(kMat, -1);
-    const cl = math.eigenvalues(math.subtract(a, math.multiply(b, kMat)));
-    const isStab = cl.every(c => c.re < -1e-7);
+    const { report, kMat } = buildAckermannFormulaReport(a, b, poles, dialogState.modalMethod);
     closeModal();
-    let header = "";
-    if (r < n) {
-      header = `Разложение Калмана: rank(W_c) = ${r} < ${n}\nПеремещено управляемых мод: ${r}\n` +
-        (isStab ? "✅ Система СТАБИЛИЗИРУЕМА и стабилизирована!\n\n" : "⚠️ Неуправляемое подпространство содержит неустойчивые моды!\n\n");
-    }
-    showTextResult("Модальное управление (K и Θ)",
-      header +
-      `Спектр замкнутой системы:\n` + cl.map((c, i) => `λ*_${i + 1} = ${c}`).join("\n") +
-      `\n────────────────────────────────\nМатрица Θ = −K (для u = Θx, как в конспекте):\n${formatMatrixAligned(theta)}\n\nЗакон управления:\nu = Θx = ${math.formatControlLaw(theta)}\n────────────────────────────────\nМатрица K (для u = −Kx):\n${formatMatrixAligned(kMat)}`, kMat);
+    showTextResult("Модальное управление (K и Θ)", report, kMat);
   } catch (e) { showToast(e.message || "Ошибка расчёта"); }
 }
 
@@ -1852,37 +2344,14 @@ function clearAllThreeMatrices() {
   showToast("🧹 Все матрицы (A, B, C) очищены!");
 }
 
-(function injectConvenienceButtons() {
-  const tabsBar = document.querySelector(".matrix-tabs");
-  if (tabsBar && !document.getElementById("chipShowAll3")) {
-    const btnAll3 = document.createElement("button");
-    btnAll3.id = "chipShowAll3";
-    btnAll3.className = "mat-chip";
-    btnAll3.style.flex = "0.85";
-    btnAll3.textContent = "👁 Все 3";
+(function initConvenienceButtons() {
+  const btnAll3 = document.getElementById("chipShowAll3");
+  if (btnAll3) {
     btnAll3.onclick = () => {
       state.showAllThree = !state.showAllThree;
       saveMatricesToStorage();
       renderAll();
     };
-    tabsBar.appendChild(btnAll3);
-  }
-
-  const clearBtn = document.getElementById("btnClearMat");
-  if (clearBtn && clearBtn.parentElement && !document.getElementById("rowUndoRedo")) {
-    const firstRow = clearBtn.parentElement;
-    clearBtn.style.display = "none";
-
-    const secondRow = document.createElement("div");
-    secondRow.id = "rowUndoRedo";
-    secondRow.className = "quick-row";
-    secondRow.innerHTML = `
-      <button class="q-chip q-cyan" onclick="popUndoState()">↩️ Назад</button>
-      <button class="q-chip q-cyan" onclick="popRedoState()">↪️ Вперёд</button>
-      <button class="q-chip q-danger" style="flex:1;" onclick="document.getElementById('btnClearMat').click()">✕ Сброс</button>
-      <button class="q-chip q-danger" style="flex:1;" onclick="clearAllThreeMatrices()">🧹 Все = 0</button>
-    `;
-    firstRow.parentElement.insertBefore(secondRow, firstRow.nextSibling);
   }
 })();
 
@@ -2135,31 +2604,127 @@ document.getElementById("btnOpenHistory").onclick = () => {
   `;
   document.head.appendChild(styleEl);
 
-  const histBtn = document.getElementById("btnOpenHistory");
-  if (histBtn && histBtn.parentElement && !document.getElementById("btnThemeToggle")) {
-    const wrap = document.createElement("div");
-    wrap.style.display = "flex";
-    wrap.style.gap = "8px";
-    wrap.style.alignItems = "center";
-
-    const themeBtn = document.createElement("button");
-    themeBtn.id = "btnThemeToggle";
-    themeBtn.className = "history-btn";
-    themeBtn.style.padding = "8px 11px";
+  const themeBtn = document.getElementById("btnThemeToggle");
+  if (themeBtn) {
     const isLight = localStorage.getItem("matrix_lab_theme") === "light";
     if (isLight) document.body.classList.add("light-theme");
-    themeBtn.textContent = isLight ? "🌙 Тёмная" : "☀️ Светлая";
-
+    themeBtn.textContent = isLight ? "🌙" : "☀️";
     themeBtn.onclick = () => {
       const nowLight = document.body.classList.toggle("light-theme");
       localStorage.setItem("matrix_lab_theme", nowLight ? "light" : "dark");
-      themeBtn.textContent = nowLight ? "🌙 Тёмная" : "☀️ Светлая";
+      themeBtn.textContent = nowLight ? "🌙" : "☀️";
     };
-
-    histBtn.parentElement.insertBefore(wrap, histBtn);
-    wrap.appendChild(themeBtn);
-    wrap.appendChild(histBtn);
   }
+})();
+
+// --- ВСТРОЕННАЯ МАТЕМАТИЧЕСКАЯ КЛАВИАТУРА (КАК В ANDROID CUSTOMMATHKEYBOARD) ---
+window.MathKb = {
+  enabled: localStorage.getItem("matrix_lab_math_kb") === "1" || (localStorage.getItem("matrix_lab_math_kb") === null && window.matchMedia && window.matchMedia("(pointer: coarse)").matches),
+  visible: false,
+  activeInput: null,
+  activeLabel: "",
+  activeValue: "",
+  imaginaryMode: false,
+  onChangeCb: null,
+  onNextCb: null,
+
+  syncToggleBtn() {
+    const btn = document.getElementById("btnMathKbToggle");
+    if (btn) btn.className = "hdr-icon-btn" + (this.enabled ? " active" : "");
+  },
+
+  toggleEnabled() {
+    this.enabled = !this.enabled;
+    localStorage.setItem("matrix_lab_math_kb", this.enabled ? "1" : "0");
+    this.syncToggleBtn();
+    if (!this.enabled) this.hide();
+    renderGridInput();
+    showToast(this.enabled ? "⌨️ Математическая клавиатура включена" : "⌨️ Используется обычная клавиатура");
+  },
+
+  attach(inputEl, label, complexMode, onChange, onNext) {
+    if (this.activeInput && this.activeInput !== inputEl) this.activeInput.classList.remove("kb-active");
+    this.activeInput = inputEl;
+    if (inputEl) inputEl.classList.add("kb-active");
+    this.activeLabel = label;
+    const raw = inputEl ? inputEl.value : "";
+    this.activeValue = (!complexMode && raw === "0") ? "" : raw;
+    this.imaginaryMode = Boolean(complexMode);
+    this.onChangeCb = onChange;
+    this.onNextCb = onNext;
+    this.visible = true;
+    document.body.classList.add("math-kb-open");
+    this.render();
+  },
+
+  hide() {
+    if (!this.imaginaryMode && this.activeValue === "" && this.onChangeCb) this.onChangeCb("0");
+    if (this.activeInput) this.activeInput.classList.remove("kb-active");
+    this.visible = false;
+    this.activeInput = null;
+    this.onChangeCb = null;
+    this.onNextCb = null;
+    document.body.classList.remove("math-kb-open");
+    const dock = document.getElementById("floatingMathKeyboard");
+    if (dock) { dock.classList.remove("open"); dock.innerHTML = ""; }
+  },
+
+  pressKey(key) {
+    if (!this.onChangeCb) return;
+    const cur = this.activeValue;
+    if (key === "➔") {
+      if (!this.imaginaryMode && cur === "") this.onChangeCb("0");
+      if (this.onNextCb) this.onNextCb();
+      return;
+    }
+    if (key === "⌄") { this.hide(); return; }
+    let next = cur;
+    if (key === "⌫") next = cur.length ? cur.slice(0, -1) : "";
+    else if (key === "C") next = "";
+    else if (key === "±") next = cur.startsWith("-") ? cur.slice(1) : (cur === "" ? "-" : "-" + cur);
+    else if (key === "−") next = this.imaginaryMode ? cur + "-" : (cur === "" ? "-" : (cur.startsWith("-") ? cur : "-" + cur));
+    else if (key === "+") next = this.imaginaryMode ? cur + "+" : cur;
+    else if (key === "i") next = (this.imaginaryMode && !cur.includes("i")) ? cur + "i" : cur;
+    else if (key === "/") next = (!this.imaginaryMode && !cur.includes("/") && cur !== "" && cur !== "-") ? cur + "/" : cur;
+    else if (key === ".") {
+      const part = cur.split(/[\/+-]/).pop() || "";
+      next = !part.includes(".") ? (part === "" ? cur + "0." : cur + ".") : cur;
+    } else if (key === "e") next = cur === "-" ? "-e" : "e";
+    else next = cur + key;
+
+    this.activeValue = next;
+    this.onChangeCb((!this.imaginaryMode && next === "") ? "0" : next);
+    const valEl = document.getElementById("mathKbValDisplay");
+    if (valEl) valEl.textContent = next || (this.imaginaryMode ? "…" : "0");
+  },
+
+  render() {
+    const dock = document.getElementById("floatingMathKeyboard");
+    if (!dock || !this.visible) return;
+    const cpx = this.imaginaryMode;
+    const k = (lbl, tok, cls = "") => `<button type="button" class="math-key ${cls}" onmousedown="event.preventDefault()" onclick="MathKb.pressKey('${tok}')">${lbl}</button>`;
+    dock.innerHTML = `
+      <div class="math-kb-panel">
+        <div class="math-kb-header">
+          <div class="math-kb-info">
+            <span class="math-kb-lbl">${this.activeLabel}</span>
+            <span class="math-kb-val" id="mathKbValDisplay">${this.activeValue || (cpx ? "…" : "0")}</span>
+          </div>
+          <button type="button" class="math-kb-done" onmousedown="event.preventDefault()" onclick="MathKb.hide()">Готово ⌄</button>
+        </div>
+        <div class="math-kb-row">${k("7","7")}${k("8","8")}${k("9","9")}${k("⌫","⌫","del")}${k("C","C","amber narrow")}</div>
+        <div class="math-kb-row">${k("4","4")}${k("5","5")}${k("6","6")}${cpx ? k("−","−","cyan") + k("+","+","cyan narrow") : k("±","±","cyan") + k("/","/","amber narrow")}</div>
+        <div class="math-kb-row">${k("1","1")}${k("2","2")}${k("3","3")}${k(".",".","op")}${cpx ? k("i","i","amber narrow") : k("e","e","purple narrow")}</div>
+        <div class="math-kb-row">${k("0","0","zero")}${cpx ? k("±","±","cyan") : k("−","−","cyan")}${k("Далее ➔","➔","next")}</div>
+      </div>`;
+    dock.classList.add("open");
+  }
+};
+
+(function initMathKbButton() {
+  const btn = document.getElementById("btnMathKbToggle");
+  if (btn) btn.onclick = () => MathKb.toggleEnabled();
+  MathKb.syncToggleBtn();
 })();
 
 // --- РЕШЕНИЕ СЛАУ A * X = B (ГАУСС-ЖОРДАН + КРОНЕКЕР-КАПЕЛЛИ + ФСР) ---
