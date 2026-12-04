@@ -101,6 +101,17 @@
     .cnt-btn:disabled { opacity: 0.3; cursor: default; border-color: var(--border-col); background: transparent; }
     .cnt-val { font-size: 15px; font-weight: 800; min-width: 24px; text-align: center; }
 
+    .live-passport {
+      display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px;
+      margin-top: 8px; padding: 6px 8px; border-radius: 10px;
+      background: #0C1526; border: 1px solid #22324D;
+    }
+    .passport-pill {
+      padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 800;
+      font-family: "SFMono-Regular", Consolas, Menlo, monospace; white-space: nowrap;
+    }
+    body.light-theme .live-passport { background: #F1F5F9; border-color: #CBD5E1; }
+
     .quick-row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
     .q-chip {
       flex: 1; min-width: 64px; height: 35px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.16);
@@ -283,6 +294,8 @@
           </div>
         </div>
 
+        <div id="livePassportStrip" class="live-passport" style="display:none;"></div>
+
         <div class="quick-row">
           <button class="q-chip" id="btnRandom">🎲 Рандом</button>
           <button class="q-chip q-emerald" id="btnIdentity">𝐈 Единич.</button>
@@ -322,7 +335,7 @@
 <div class="toast" id="toastBox"></div>
 
 <script src="math.js?v=6"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 <script src="web_plots.js?v=6"></script>
 <script src="web_tools.js?v=6"></script>
 
