@@ -223,6 +223,7 @@ const state = {
   ],
   scalarK: "1", resTitle: "Результат", resText: "", resMatrix: null, resGrid: null, isError: false, symbolicMode: false,
   showAllThree: false, activeReportSection: -1, formulaExpr: "2*A^2 - 3*A + 5*I",
+  lastClosedLoop: null,
   history: JSON.parse(localStorage.getItem("matrix_lab_history_v1") || "[]")
 };
 
@@ -351,7 +352,7 @@ function renderAll() {
   const clrBtn = document.getElementById("btnClearMat");
   if (clrBtn) clrBtn.textContent = `✕ Сброс ${["A", "B", "C"][state.selTab]}`;
 
-  renderDimControls(); renderGridInput(); renderTransferRow(); renderOperationsPanel(); renderResultCard();
+  renderDimControls(); renderGridInput(); renderLivePassport(); renderTransferRow(); renderOperationsPanel(); renderResultCard();
 }
 
 function renderDimControls() {
@@ -471,6 +472,7 @@ function renderGridInput() {
                 cell.textContent = nextVal;
                 state.matrices[tabIdx][i][j] = nextVal;
                 saveMatricesToStorage();
+                renderLivePassport();
               },
               () => {
                 let nr = i, nc = j + 1;
@@ -517,6 +519,7 @@ function renderGridInput() {
         inp.oninput = () => {
           state.matrices[tabIdx][i][j] = inp.value;
           saveMatricesToStorage();
+          renderLivePassport();
         };
         inp.onkeydown = (e) => {
           let nr = i, nc = j;
@@ -908,6 +911,15 @@ function renderResultCard() {
       `</div><div class="bracket-line" style="background:var(--emerald);width:3.5px;"></div></div></div>`;
   }
 
+  const showClosedLoopBar = state.lastClosedLoop && !state.isError && (state.resTitle.includes("Модальное") || state.resTitle.includes("LQR"));
+  const closedLoopHtml = showClosedLoopBar ? `
+    <div style="border-top:1px solid var(--border-col);margin-top:10px;padding-top:8px;">
+      <div class="quick-row" style="margin-top:0;">
+        <button class="q-chip q-emerald" style="flex:1.15;height:36px;" onclick="openClosedLoopCompareModal()">📈 До vs После (график)</button>
+        <button class="q-chip q-cyan" style="flex:0.85;height:36px;" onclick="applyClosedLoopToA()">⚡ A ← A − BK</button>
+      </div>
+    </div>` : "";
+
   const transferHtml = state.resMatrix && !state.isError && !hasEmbeddedMatrices ? `
     <div style="border-top:1px solid var(--border-col);margin-top:10px;padding-top:8px;">
       <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px;">Перенести матрицу (${state.resMatrix.length}×${state.resMatrix[0].length}) в:</div>
@@ -931,6 +943,7 @@ function renderResultCard() {
       </div>
       ${state.resText ? (hasEmbeddedMatrices ? parseRichSectionHtml(state.resText, state.symbolicMode, isExpMode) : `<pre class="res-text">${prettifyWebMath(state.resText)}</pre>`) : ""}
       ${matHtml}
+      ${closedLoopHtml}
       ${transferHtml}
     </div>`;
 }
@@ -1398,6 +1411,7 @@ function runLqrFromModal() {
     const q = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => parseSmartCell(dialogState.lqrQ[i][j])));
     const r = Array.from({ length: m }, (_, i) => Array.from({ length: m }, (_, j) => parseSmartCell(dialogState.lqrR[i][j])));
     const [pMat, kMat] = math.solveLQR(a, b, q, r);
+    state.lastClosedLoop = { aOpen: a, aClosed: math.subtract(a, math.multiply(b, kMat)), isDiscrete: false, label: "Непрерывный LQR (CARE)" };
     closeModal();
     showTextResult("LQR — Оптимальное управление (CARE)", `Решение уравнения Риккати P (${n}×${n}):\n${formatMatrixAligned(pMat)}\n\nМатрица обратной связи K = R⁻¹BᵀP (${m}×${n}):\n${formatMatrixAligned(kMat)}\n\nЗакон управления: u = −Kx`, kMat);
   } catch (e) { showToast(e.message || "Ошибка расчёта LQR"); }
@@ -1486,6 +1500,7 @@ function runDiscreteLqrFromModal() {
     const q = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => parseSmartCell(dialogState.lqrQ[i][j])));
     const r = Array.from({ length: m }, (_, i) => Array.from({ length: m }, (_, j) => parseSmartCell(dialogState.lqrR[i][j])));
     const res = solveDiscreteLQR(a, b, q, r);
+    state.lastClosedLoop = { aOpen: a, aClosed: res.closedLoop, isDiscrete: true, label: "Дискретный LQR (DARE)" };
     const stabLine = res.spectralRadius < 1 - 1e-7
       ? `✅ Замкнутая дискретная система УСТОЙЧИВА: ρ(A − BK) = ${formatNumber(res.spectralRadius, 4)} < 1`
       : `⚠️ ρ(A − BK) = ${formatNumber(res.spectralRadius, 4)} ≥ 1`;
@@ -1912,6 +1927,7 @@ function runModalControlCalc() {
     const eigs = math.eigenvalues(a), flags = math.getControllableModeFlags(a, b, eigs);
     const poles = eigs.map((orig, i) => flags[i] ? parseSinglePole(dialogState.poles[i]) : orig);
     const { report, kMat } = buildAckermannFormulaReport(a, b, poles, dialogState.modalMethod);
+    state.lastClosedLoop = { aOpen: a, aClosed: math.subtract(a, math.multiply(b, kMat)), isDiscrete: false, label: "Модальное управление (Аккерман)" };
     closeModal();
     showTextResult("Модальное управление (K и Θ)", report, kMat);
   } catch (e) { showToast(e.message || "Ошибка расчёта"); }
@@ -2974,6 +2990,160 @@ function runFormulaCalc() {
     const res = evaluateMatrixFormula(state.formulaExpr, getParsedMatrix(0), getParsedMatrix(1), getParsedMatrix(2));
     showMatrixResult(res, `Формула: ${state.formulaExpr}`);
   } catch (e) { showTextResult(`Формула: ${state.formulaExpr}`, e.message, null, null, true); }
+}
+
+// --- ЖИВОЙ ПАСПОРТ МАТРИЦЫ / СИСТЕМЫ + СРАВНЕНИЕ ДО/ПОСЛЕ РЕГУЛЯТОРА ---
+function renderLivePassport() {
+  const el = document.getElementById("livePassportStrip");
+  if (!el) return;
+  try {
+    const pills = [];
+    const pill = (text, col, bg) => `<span class="passport-pill" style="color:${col};background:${bg};">${text}</span>`;
+    if (state.mainTab === 0) {
+      const m = getParsedMatrix(state.selTab);
+      const r = m.length, c = m[0].length, name = ["A", "B", "C"][state.selTab];
+      const rk = math.rank(m);
+      if (r === c) {
+        const det = math.determinant(m) || 0, tr = math.trace(m) || 0, inv = Math.abs(det) > 1e-8;
+        pills.push(pill(`det=${formatNumber(det)}`, inv ? "var(--cyan)" : "var(--amber)", inv ? "rgba(84,229,229,0.14)" : "rgba(255,209,102,0.14)"));
+        pills.push(pill(`rk=${rk}/${r}`, "var(--purple)", "rgba(182,154,255,0.14)"));
+        pills.push(pill(`Tr=${formatNumber(tr)}`, "var(--text-white)", "rgba(148,163,184,0.14)"));
+        pills.push(pill(inv ? `${name}⁻¹ ✓` : "Вырожд. ✕", inv ? "var(--emerald)" : "var(--danger)", inv ? "rgba(112,225,161,0.15)" : "rgba(248,113,113,0.15)"));
+      } else {
+        pills.push(pill(`${r}×${c}`, "var(--text-dim)", "rgba(148,163,184,0.12)"));
+        pills.push(pill(`rk=${rk}/${Math.min(r, c)}`, "var(--purple)", "rgba(182,154,255,0.14)"));
+        pills.push(pill(`‖${name}‖_F=${formatNumber(math.norm(m))}`, "var(--cyan)", "rgba(84,229,229,0.14)"));
+      }
+    } else {
+      const a = getParsedMatrix(0), b = getParsedMatrix(1), c = getParsedMatrix(2), n = a.length;
+      const allZero = a.every(row => row.every(v => Math.abs(v) < 1e-12));
+      const eigs = math.eigenvalues(a), maxRe = Math.max(...eigs.map(e => e.re));
+      if (allZero) pills.push(pill("⚪ A = 0", "var(--text-dim)", "rgba(148,163,184,0.12)"));
+      else if (maxRe < -1e-7) pills.push(pill("🟢 Устойчива", "var(--emerald)", "rgba(112,225,161,0.15)"));
+      else if (maxRe > 1e-7) pills.push(pill("🔴 Неустойчива", "var(--danger)", "rgba(248,113,113,0.15)"));
+      else pills.push(pill("🟡 На границе", "var(--amber)", "rgba(255,209,102,0.15)"));
+      const rkC = math.rank(math.controllability(a, b)), rkO = math.rank(math.observability(a, c));
+      pills.push(pill(rkC === n ? "Упр ✓" : `Упр ${rkC}/${n}`, rkC === n ? "var(--cyan)" : "var(--amber)", rkC === n ? "rgba(84,229,229,0.14)" : "rgba(255,209,102,0.14)"));
+      pills.push(pill(rkO === n ? "Набл ✓" : `Набл ${rkO}/${n}`, rkO === n ? "var(--purple)" : "var(--amber)", rkO === n ? "rgba(182,154,255,0.14)" : "rgba(255,209,102,0.14)"));
+    }
+    el.innerHTML = pills.join("");
+    el.style.display = "flex";
+  } catch (_) {
+    el.style.display = "none";
+  }
+}
+
+function applyClosedLoopToA() {
+  if (!state.lastClosedLoop) return;
+  transferToTarget(0, state.lastClosedLoop.aClosed);
+  showToast("⚡ Матрица A заменена на замкнутую A − BK!");
+}
+
+const clPlotSt = { useNorm: true, horizon: 10 };
+
+function simStateTraj(aMat, isDiscrete, horizon, useNorm, clampCap) {
+  const n = aMat.length;
+  const mv = (a, x) => a.map(r => r.reduce((s, v, j) => s + v * x[j], 0));
+  const readV = (v) => {
+    const raw = useNorm ? Math.hypot(...v) : v[0];
+    return !Number.isFinite(raw) ? clampCap : Math.max(-clampCap, Math.min(clampCap, raw));
+  };
+  let cur = Array.from({ length: n }, (_, i) => (i === 0 ? 1 : 0));
+  const pts = [[0, readV(cur)]];
+  if (isDiscrete) {
+    const steps = Math.max(5, Math.min(80, Math.round(horizon)));
+    for (let k = 1; k <= steps; k++) {
+      const nxt = mv(aMat, cur);
+      cur = (!Number.isFinite(Math.hypot(...nxt)) || Math.hypot(...nxt) > 1e6) ? new Array(n).fill(clampCap) : nxt;
+      pts.push([k, readV(cur)]);
+    }
+  } else {
+    const steps = 220, dt = horizon / steps;
+    for (let k = 1; k <= steps; k++) {
+      const k1 = mv(aMat, cur);
+      const k2 = mv(aMat, cur.map((v, i) => v + 0.5 * dt * k1[i]));
+      const k3 = mv(aMat, cur.map((v, i) => v + 0.5 * dt * k2[i]));
+      const k4 = mv(aMat, cur.map((v, i) => v + dt * k3[i]));
+      const nxt = cur.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+      cur = (!Number.isFinite(Math.hypot(...nxt)) || Math.hypot(...nxt) > 1e6) ? new Array(n).fill(clampCap) : nxt;
+      pts.push([k * dt, readV(cur)]);
+    }
+  }
+  return pts;
+}
+
+function openClosedLoopCompareModal(keepOpts = false) {
+  const d = state.lastClosedLoop;
+  if (!d) return;
+  if (!keepOpts) clPlotSt.horizon = d.isDiscrete ? 25 : 10;
+  const openE = math.eigenvalues(d.aOpen), clE = math.eigenvalues(d.aClosed);
+  const openVal = d.isDiscrete ? Math.max(...openE.map(e => e.abs())) : Math.max(...openE.map(e => e.re));
+  const clVal = d.isDiscrete ? Math.max(...clE.map(e => e.abs())) : Math.max(...clE.map(e => e.re));
+  const openOk = d.isDiscrete ? openVal < 1 - 1e-6 : openVal < -1e-6;
+  const clOk = d.isDiscrete ? clVal < 1 - 1e-6 : clVal < -1e-6;
+  const openTxt = d.isDiscrete ? `ρ(A) = ${formatNumber(openVal)}` : `max Re = ${formatNumber(openVal)}`;
+  const clTxt = d.isDiscrete ? `ρ(A−BK) = ${formatNumber(clVal)}` : `max Re = ${formatNumber(clVal)}`;
+  const opts = d.isDiscrete ? [15, 25, 45] : [5, 10, 20];
+
+  openModal("До vs После регулятора K",
+    `<div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px;">${d.label} • x(0) = [1, 0, …]ᵀ</div>
+    <div class="dim-row" style="margin-bottom:8px;">
+      <div class="dim-card" style="flex-direction:column;align-items:flex-start;border-color:var(--danger);background:rgba(248,113,113,0.12);">
+        <span style="font-size:11px;font-weight:800;color:var(--danger);">--- ДО (без K)</span>
+        <span style="font-family:monospace;font-weight:800;font-size:13px;">${openTxt} ${openOk?'✅':'⚠️'}</span>
+      </div>
+      <div class="dim-card" style="flex-direction:column;align-items:flex-start;border-color:var(--emerald);background:rgba(112,225,161,0.15);">
+        <span style="font-size:11px;font-weight:800;color:var(--emerald);">━━ ПОСЛЕ (A − BK)</span>
+        <span style="font-family:monospace;font-weight:800;font-size:13px;">${clTxt} ${clOk?'✅':'⚠️'}</span>
+      </div>
+    </div>
+    <div class="quick-row" style="margin:0 0 8px;">
+      <button class="q-chip ${clPlotSt.useNorm?'q-cyan':''}" onclick="clPlotSt.useNorm=true;openClosedLoopCompareModal(true)">‖x‖ (норма)</button>
+      <button class="q-chip ${!clPlotSt.useNorm?'q-purple':''}" onclick="clPlotSt.useNorm=false;openClosedLoopCompareModal(true)">x₁(t)</button>
+      ${opts.map(h => `<button class="q-chip ${clPlotSt.horizon===h?'q-emerald':''}" style="flex:0.65;" onclick="clPlotSt.horizon=${h};openClosedLoopCompareModal(true)">${h}${d.isDiscrete?'ш':'с'}</button>`).join("")}
+    </div>
+    <canvas id="closedLoopCompareCanvas" width="520" height="240" style="width:100%;height:230px;border-radius:12px;background:#0A1120;border:1px solid var(--border-col);display:block;"></canvas>`,
+    `<button class="small-btn" onclick="closeModal()">Закрыть</button>
+     <button class="op-btn" style="height:36px;flex:0 0 185px;border-color:var(--emerald);color:var(--emerald);" onclick="applyClosedLoopToA();closeModal()">⚡ Замкнуть: A ← A − BK</button>`);
+
+  const cvs = document.getElementById("closedLoopCompareCanvas");
+  if (!cvs || !cvs.getContext) return;
+  const ctx = cvs.getContext("2d"), W = cvs.width, H = cvs.height;
+  const isLight = document.body.classList.contains("light-theme");
+  ctx.fillStyle = isLight ? "#F8FAFC" : "#0A1120";
+  ctx.fillRect(0, 0, W, H);
+
+  const clPts = simStateTraj(d.aClosed, d.isDiscrete, clPlotSt.horizon, clPlotSt.useNorm, 50);
+  const clMax = Math.max(1.5, ...clPts.map(p => Math.abs(p[1])));
+  const opPts = simStateTraj(d.aOpen, d.isDiscrete, clPlotSt.horizon, clPlotSt.useNorm, Math.max(4, clMax * 2.2));
+  const allY = [...clPts.map(p => p[1]), ...opPts.map(p => p[1])];
+  let yMin = Math.min(0, ...allY), yMax = Math.max(1.1, ...allY);
+  const sp = Math.max(0.5, yMax - yMin); yMin -= sp * 0.08; yMax += sp * 0.08;
+  const pL = 44, pR = 14, pT = 14, pB = 26, pw = W - pL - pR, ph = H - pT - pB;
+  const mx = t => pL + (t / clPlotSt.horizon) * pw, my = y => pT + (1 - (y - yMin) / (yMax - yMin)) * ph;
+
+  ctx.strokeStyle = isLight ? "#E2E8F0" : "#1E2D45"; ctx.lineWidth = 1;
+  ctx.fillStyle = isLight ? "#475569" : "#94A3B8"; ctx.font = "11px monospace";
+  for (let i = 0; i <= 4; i++) {
+    const gy = pT + ph * i / 4;
+    ctx.beginPath(); ctx.moveTo(pL, gy); ctx.lineTo(pL + pw, gy); ctx.stroke();
+    ctx.fillText(formatNumber(yMax - (yMax - yMin) * i / 4, 2), 4, gy + 4);
+    const gx = pL + pw * i / 4;
+    ctx.beginPath(); ctx.moveTo(gx, pT); ctx.lineTo(gx, pT + ph); ctx.stroke();
+    ctx.fillText(d.isDiscrete ? String(Math.round(clPlotSt.horizon * i / 4)) : formatNumber(clPlotSt.horizon * i / 4, 1), gx - 8, pT + ph + 16);
+  }
+  ctx.strokeStyle = isLight ? "#64748B" : "#475569"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(pL, my(0)); ctx.lineTo(pL + pw, my(0)); ctx.moveTo(pL, pT); ctx.lineTo(pL, pT + ph); ctx.stroke();
+
+  ctx.save(); ctx.setLineDash([7, 5]); ctx.strokeStyle = "#F87171"; ctx.lineWidth = 2.2;
+  ctx.beginPath(); opPts.forEach(([t, y], i) => i ? ctx.lineTo(mx(t), my(y)) : ctx.moveTo(mx(t), my(y))); ctx.stroke(); ctx.restore();
+
+  ctx.strokeStyle = isLight ? "#047857" : "#70E1A1"; ctx.lineWidth = 2.8;
+  ctx.beginPath(); clPts.forEach(([t, y], i) => i ? ctx.lineTo(mx(t), my(y)) : ctx.moveTo(mx(t), my(y))); ctx.stroke();
+  if (d.isDiscrete) {
+    ctx.fillStyle = isLight ? "#047857" : "#70E1A1";
+    clPts.forEach(([t, y]) => { ctx.beginPath(); ctx.arc(mx(t), my(y), 3, 0, Math.PI * 2); ctx.fill(); });
+  }
 }
 
 loadMatricesFromStorage();
