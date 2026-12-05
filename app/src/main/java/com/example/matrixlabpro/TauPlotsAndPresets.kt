@@ -1,4 +1,4 @@
-package com.example.matrixlavultimateedition
+package com.example.matrixlabpro
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -56,7 +56,7 @@ data class SystemPreset(
 val BUILTIN_PRESETS = listOf(
     SystemPreset(
         title = "Пружина–масса–демпфер",
-        subtitle = "Колебательное звено 2-го порядка (устойчивое, комплексные полюса)",
+        subtitle = "Колебательное звено 2-го порядка с комплексно-сопряжёнными полюсами",
         badge = "2×2 • Устойчива",
         a = listOf(listOf("0", "1"), listOf("-4", "-1.2")),
         b = listOf(listOf("0"), listOf("1")),
@@ -64,7 +64,7 @@ val BUILTIN_PRESETS = listOf(
     ),
     SystemPreset(
         title = "Перевёрнутый маятник на тележке",
-        subtitle = "Классическая неустойчивая система 4-го порядка — отлично для LQR и графиков",
+        subtitle = "Линеаризованная модель 4-го порядка с неустойчивой модой",
         badge = "4×4 • Неустойчива",
         a = listOf(
             listOf("0", "1", "0", "0"),
@@ -77,8 +77,8 @@ val BUILTIN_PRESETS = listOf(
     ),
     SystemPreset(
         title = "Двигатель постоянного тока",
-        subtitle = "Электромеханическая система 3-го порядка (угол, скорость, ток)",
-        badge = "3×3 • ТАУ",
+        subtitle = "Электромеханическая модель 3-го порядка (угол, угловая скорость, ток)",
+        badge = "3×3 • Эл/мех",
         a = listOf(
             listOf("0", "1", "0"),
             listOf("0", "-2", "1.5"),
@@ -88,8 +88,8 @@ val BUILTIN_PRESETS = listOf(
         c = listOf(listOf("1", "0", "0"))
     ),
     SystemPreset(
-        title = "4-блочная система Калмана (T₁, T₂, T₃, T₄)",
-        subtitle = "Все 4 подпространства Калмана в одной матрице — проверка цветных блоков",
+        title = "Каноническая система Калмана",
+        subtitle = "Частично управляемая и частично наблюдаемая система (подпространства T₁–T₄)",
         badge = "4×4 • Калман",
         a = listOf(
             listOf("-1", "0", "0", "0"),
@@ -101,8 +101,8 @@ val BUILTIN_PRESETS = listOf(
         c = listOf(listOf("1", "0", "1", "0"))
     ),
     SystemPreset(
-        title = "Жорданова клетка 2×2 + кратный корень",
-        subtitle = "Эталонный тест для ЖНФ, присоединённых векторов, e^A, √A и Фробениуса",
+        title = "Система с жордановой клеткой",
+        subtitle = "Матрица с кратным собственным значением (λ = 2, кратность 2)",
         badge = "3×3 • ЖНФ",
         a = listOf(
             listOf("2", "1", "0"),
@@ -114,14 +114,13 @@ val BUILTIN_PRESETS = listOf(
     ),
     SystemPreset(
         title = "Неустойчивый осциллятор",
-        subtitle = "Комплексные полюса в правой полуплоскости (0.4 ± 2i) — расходящиеся колебания",
+        subtitle = "Система 2-го порядка с расходящимися колебаниями (λ = 0.4 ± 2i)",
         badge = "2×2 • Осциллятор",
         a = listOf(listOf("0.4", "2"), listOf("-2", "0.4")),
         b = listOf(listOf("0"), listOf("1")),
         c = listOf(listOf("1", "0"))
     )
 )
-
 @Composable
 fun PresetsDialog(
     onDismiss: () -> Unit,

@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.matrixlavultimateedition"
+    namespace = "com.example.matrixlabpro"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
@@ -12,7 +12,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.matrixlavultimateedition"
+        applicationId = "com.example.matrixlabpro"
         minSdk = 24
         targetSdk = 36
         versionCode = 1
@@ -53,4 +53,5 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+
 }

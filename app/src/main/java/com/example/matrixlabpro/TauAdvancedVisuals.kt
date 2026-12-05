@@ -1,4 +1,4 @@
-package com.example.matrixlavultimateedition
+package com.example.matrixlabpro
 
 import android.graphics.Paint
 import androidx.compose.foundation.BorderStroke
@@ -103,7 +103,7 @@ fun TauAdvancedLabDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("🧪 Лаборатория ТАУ • Ultimate", color = TextWhite, fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Лаборатория ТАУ", color = TextWhite, fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold)
                         Text("Фазовый портрет • Годограф Михайлова • Наблюдатель", color = TextDim, fontSize = 11.sp)
                     }
                     Box(

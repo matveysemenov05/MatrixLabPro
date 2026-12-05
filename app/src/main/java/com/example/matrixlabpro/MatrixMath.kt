@@ -1,4 +1,4 @@
-package com.example.matrixlavultimateedition
+package com.example.matrixlabpro
 
 import java.util.Locale
 import kotlin.math.*
@@ -2069,11 +2069,21 @@ class MatrixMath {
     ): Array<DoubleArray> {
         val n = matA.size
         require(n > 0 && matA.all { it.size == n }) { "Матрица A должна быть квадратной n×n" }
+        require(matC.isNotEmpty() && matC.all { it.size == n }) { "Матрица C должна иметь $n столбцов" }
+        val k = matC.size
+        val activeRows = matC.indices.filter { r -> matC[r].any { abs(it) > 1e-12 } }
+        require(activeRows.isNotEmpty()) { "Матрица C нулевая — система ненаблюдаема!" }
         val aT = transpose(matA)
-        val cleanC = trimZeroRowsC(matC)
-        val cCol = Array(n) { r -> DoubleArray(1) { cleanC[0][r] } }
-        val kDual = ackermann(aT, cCol, desiredPoles)
-        return transpose(kDual)
+        val cActiveT = Array(n) { r -> DoubleArray(activeRows.size) { j -> matC[activeRows[j]][r] } }
+        val kDual = ackermann(aT, cActiveT, desiredPoles)
+        val lMat = Array(n) { DoubleArray(k) }
+        for (j in activeRows.indices) {
+            val colIdx = activeRows[j]
+            for (r in 0 until n) {
+                lMat[r][colIdx] = kDual[j][r]
+            }
+        }
+        return lMat
     }
 
     /** Переводит десятичное число в точную обыкновенную дробь (например, -1.5 -> -3/2, -3.333 -> -10/3) */

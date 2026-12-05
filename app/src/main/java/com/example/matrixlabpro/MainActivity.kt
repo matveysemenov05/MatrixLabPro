@@ -1,4 +1,4 @@
-package com.example.matrixlavultimateedition
+package com.example.matrixlabpro
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -466,7 +466,7 @@ fun MainAppSwitcher() {
         lastResultMatrix = result
         resultScalarText = ""
         isError = false
-        addHistoryItem(HistoryItem(title = operationName, resultText = formatMatrixRaw(result), resultMatrix = result))
+        addHistoryItem(HistoryItem(title = operationName, resultText = formatMatrixAligned(result), resultMatrix = result))
         scrollToBottom()
     }
 
@@ -536,15 +536,24 @@ fun MainAppSwitcher() {
     var frobB by remember { mutableStateOf(List(3) { listOf("0") }) }
 
     var showPolesDialog by remember { mutableStateOf(false) }
+    var modalMethod by rememberSaveable { mutableIntStateOf(0) }
     var designSize by rememberSaveable { mutableIntStateOf(3) }
     var designA by remember { mutableStateOf(List(3) { List(3) { "0" } }) }
     var designB by remember { mutableStateOf(List(3) { listOf("0") }) }
     var poleAssignments by remember { mutableStateOf(List(3) { "-1" }) }
 
     var showLqrDialog by remember { mutableStateOf(false) }
+    var showDlqrDialog by remember { mutableStateOf(false) }
+    var lastClosedLoopData by remember { mutableStateOf<ClosedLoopCompareData?>(null) }
+    var showClosedLoopCompare by remember { mutableStateOf(false) }
+    var showPolyDialog by remember { mutableStateOf(false) }
     var showFlowDialog by remember { mutableStateOf(false) }
     var showPlotsDialog by remember { mutableStateOf(false) }
     var showLabDialog by remember { mutableStateOf(false) }
+    var showBlocksParamDialog by remember { mutableStateOf(false) }
+    var showStepByStepDialog by remember { mutableStateOf(false) }
+    var showTrainerDialog by remember { mutableStateOf(false) }
+
     var showPresetsDialog by remember { mutableStateOf(false) }
     var showCodeFormatDialog by remember { mutableStateOf(false) }
     var showTfToSsDialog by remember { mutableStateOf(false) }
@@ -958,6 +967,17 @@ fun MainAppSwitcher() {
                     }
                 }
 
+                // --- ЖИВОЙ ПАСПОРТ МАТРИЦЫ / СИСТЕМЫ ---
+                LivePassportStrip(
+                    math = math,
+                    mainTab = mainTab,
+                    activeName = tabName,
+                    activeData = activeData,
+                    viewA = viewA,
+                    viewB = viewB,
+                    viewC = viewC
+                )
+
                 // --- РЯД 1: Рандом | Единичная | Копир | Встав | ↩️ Отмена | ✕ | 🧹 Все ---
 
                 Row(
@@ -1322,6 +1342,19 @@ fun MainAppSwitcher() {
                                     } catch (e: Exception) { lastResultMatrix = null; resultScalarText = e.message ?: "Ошибка"; isError = true; scrollToBottom() }
                                 }
                             }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AdaptiveBtn("A + B × C", Modifier.weight(1f), colorType = 1) {
+                                    try {
+                                        val bc = math.multiply(parse(viewB), parse(viewC))
+                                        val res = if (bc != null) math.add(parse(viewA), bc) else null
+                                        showMatrixResult(res, "A + B × C")
+                                    } catch (e: Exception) { lastResultMatrix = null; resultScalarText = e.message ?: "Ошибка"; isError = true; scrollToBottom() }
+                                }
+                                AdaptiveBtn("P($tabName) Полином от матрицы", Modifier.weight(1.25f), colorType = 2) {
+                                    showPolyDialog = true
+                                }
+                            }
 
                             Spacer(modifier = Modifier.height(10.dp))
                             SectionHeader("Векторные операции (над A и B как векторами)")
@@ -1427,6 +1460,12 @@ fun MainAppSwitcher() {
                                         lastResultMatrix = null; resultScalarText = e.message ?: "Ошибка СЛАУ"; isError = true; scrollToBottom()
                                     }
                                 }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AdaptiveBtn("📝 Пошагово", Modifier.weight(1f), colorType = 1) { showStepByStepDialog = true }
+                                AdaptiveBtn("🎓 Тренажёр", Modifier.weight(1f), colorType = 2) { showTrainerDialog = true }
+
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Column(
@@ -1677,6 +1716,12 @@ fun MainAppSwitcher() {
                                     showLabDialog = true
                                 }
                             }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AdaptiveBtn("🔗 Схемы (K₁, K₂) и Параметр m (обл. устойчивости)", Modifier.weight(1f), colorType = 2) {
+                                    showBlocksParamDialog = true
+                                }
+                            }
 
                             Spacer(modifier = Modifier.height(10.dp))
                             SectionHeader("Синтез регуляторов и канонические формы (ТАУ)")
@@ -1690,7 +1735,7 @@ fun MainAppSwitcher() {
                                 AdaptiveBtn("Регулятор (K)", Modifier.weight(1f), colorType = 2) {
                                     designSize = tauN
                                     designA = resizeMatrix(viewA, tauN, tauN)
-                                    designB = List(tauN) { r -> listOf(viewB.getOrNull(r)?.getOrNull(0) ?: "0") }
+                                    designB = resizeMatrix(viewB, tauN, tauM)
                                     val initEigs = runCatching { math.eigenvalues(parse(designA)) }.getOrDefault(emptyList())
                                     poleAssignments = List(tauN) { i ->
                                         val e = initEigs.getOrNull(i)
@@ -1705,7 +1750,7 @@ fun MainAppSwitcher() {
                                 AdaptiveBtn("Наблюдатель (L)", Modifier.weight(1f), colorType = 2) {
                                     obsSize = tauN
                                     obsA = resizeMatrix(viewA, tauN, tauN)
-                                    obsC = List(1) { List(tauN) { c -> viewC.getOrNull(0)?.getOrNull(c) ?: "0" } }
+                                    obsC = resizeMatrix(viewC, tauK, tauN)
                                     val initEigs = runCatching { math.eigenvalues(parse(obsA)) }.getOrDefault(emptyList())
                                     obsPoleAssignments = List(tauN) { i ->
                                         val e = initEigs.getOrNull(i)
@@ -1720,7 +1765,10 @@ fun MainAppSwitcher() {
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                AdaptiveBtn("LQR-оптимизация (Уравнение Риккати CARE)", Modifier.weight(1f), colorType = 2) {
+                                AdaptiveBtn("Дискретный LQR (DARE)", Modifier.weight(1f), colorType = 1) {
+                                    showDlqrDialog = true
+                                }
+                                AdaptiveBtn("Непрерывный LQR (CARE)", Modifier.weight(1f), colorType = 2) {
                                     lqrN = tauN
                                     lqrM = tauM
                                     lqrAInput = resizeMatrix(viewA, lqrN, lqrN)
@@ -1848,10 +1896,17 @@ fun MainAppSwitcher() {
                         lastResultGrid = null
                         resultScalarText = ""
                         isError = false
+                        lastClosedLoopData = null
                     },
                     onTransferToA = { mat: Array<DoubleArray> -> transferResultToTarget(0, mat) },
                     onTransferToB = { mat: Array<DoubleArray> -> transferResultToTarget(1, mat) },
-                    onTransferToC = { mat: Array<DoubleArray> -> transferResultToTarget(2, mat) }
+                    onTransferToC = { mat: Array<DoubleArray> -> transferResultToTarget(2, mat) },
+                    closedLoopData = lastClosedLoopData,
+                    onOpenClosedLoopCompare = { showClosedLoopCompare = true },
+                    onApplyClosedLoopA = { aCl ->
+                        transferResultToTarget(0, aCl)
+                        Toast.makeText(context, "⚡ Матрица A заменена на замкнутую A − BK!", Toast.LENGTH_SHORT).show()
+                    }
                 )
             }
         }
@@ -1900,6 +1955,47 @@ fun MainAppSwitcher() {
     if (showLabDialog) {
         TauAdvancedLabDialog(math = math, viewA = viewA, viewB = viewB, viewC = viewC, onDismiss = { showLabDialog = false })
     }
+    if (showBlocksParamDialog) {
+        TauBlocksAndParamDialog(
+            math = math,
+            onDismiss = { showBlocksParamDialog = false },
+            onLoadStateSpace = { aList, bList, cList, msg ->
+                pushUndo()
+                val n = aList.size.coerceIn(2, 7)
+                tauN = n; tauM = 1; tauK = 1
+                algRowsA = n; algColsA = n
+                algRowsB = n; algColsB = 1
+                algRowsC = 1; algColsC = n
+                matrixA = aList; matrixB = bList; matrixC = cList
+                showBlocksParamDialog = false
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+    if (showStepByStepDialog) {
+        StepByStepChoiceDialog(
+            activeName = tabName,
+            activeData = activeData,
+            onDismiss = { showStepByStepDialog = false },
+            onResult = { title, rep, mat ->
+                lastResultTitle = title
+                resultScalarText = rep
+                lastResultMatrix = mat
+                lastResultGrid = null
+                isError = title == "Ошибка"
+                if (!isError) addHistoryItem(HistoryItem(title = title, resultText = rep, resultMatrix = mat))
+                scrollToBottom()
+            }
+        )
+    }
+    if (showTrainerDialog) {
+        ExamTrainerDialog(
+            math = math,
+            onDismiss = { showTrainerDialog = false },
+            onLoadToA = { mat -> transferResultToTarget(0, mat) }
+        )
+    }
+
     if (showPresetsDialog) {
         PresetsDialog(
             onDismiss = { showPresetsDialog = false },
@@ -2304,18 +2400,29 @@ fun MainAppSwitcher() {
     }
 
     // --- ДИАЛОГ МОДАЛЬНОГО УПРАВЛЕНИЯ (АККЕРМАН + РАЗЛОЖЕНИЕ КАЛМАНА) ---
+    // --- ДИАЛОГ МОДАЛЬНОГО УПРАВЛЕНИЯ (3 СПОСОБА + ПОЛНАЯ СИНХРОНИЗАЦИЯ m + ПАНЕЛЬ i) ---
     if (showPolesDialog) {
+        var localModalMethod by remember { mutableIntStateOf(0) } // 0 = По столбцам, 1 = Фробениус, 2 = Сразу все
+        var activePoleIdx by remember { mutableIntStateOf(0) }
+        val polesOwnerId = remember { java.util.UUID.randomUUID().toString() }
+        val latestPoles by rememberUpdatedState(poleAssignments)
+
         AlertDialog(
             onDismissRequest = { showPolesDialog = false },
-            title = { Text("Модальное управление (K)", color = TextWhite, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            title = {
+                Column {
+                    Text("Модальное управление (Аккерман)", color = TextWhite, fontSize = 17.5.sp, fontWeight = FontWeight.Bold)
+                    Text("Формула Аккермана: K = [0 … 0 1] · Wc⁻¹ · φ(A)", color = AccentEmerald, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                }
+            },
             text = {
                 var modalAnalysis by remember { mutableStateOf<Triple<List<Complex>, BooleanArray, Int>?>(null) }
-                LaunchedEffect(designA, designB) {
-                    kotlinx.coroutines.delay(120)
+                LaunchedEffect(designA, designB, designSize, tauM) {
+                    kotlinx.coroutines.delay(100)
                     modalAnalysis = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         runCatching {
-                            val aMat = parse(designA)
-                            val bMat = parse(designB)
+                            val aMat = parse(resizeMatrix(designA, designSize, designSize))
+                            val bMat = parse(resizeMatrix(designB, designSize, tauM))
                             val eigs = math.eigenvalues(aMat)
                             val flags = math.getControllableModeFlags(aMat, bMat, eigs)
                             val r = flags.count { it }
@@ -2328,69 +2435,102 @@ fun MainAppSwitcher() {
                 val ctrlRank = modalAnalysis?.third ?: designSize
 
                 Column(modifier = Modifier.heightIn(max = 580.dp).verticalScroll(rememberScrollState())) {
-                    Text(
-                        "Система в реальном времени синхронизирована с главным экраном.",
-                        color = TextDim,
-                        fontSize = 11.5.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Размер n:", color = TextWhite, fontWeight = FontWeight.SemiBold)
-                        CounterButton("−", designSize > 2) {
-                            if (designSize > 2) {
-                                designSize--
-                                designA = resizeMatrix(designA, designSize, designSize)
-                                designB = resizeMatrix(designB, designSize, 1)
-                                poleAssignments = List(designSize) { i -> poleAssignments.getOrElse(i) { "-1" } }
-                                syncTauDialogToMain(designSize, designA, designB)
+                    FloatingMathKeyboardPopup(myOwnerId = polesOwnerId)
+                    Text("Способ синтеза регулятора (K и Θ):", color = TextDim, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        QuickActionChip("По столбцам", if (localModalMethod == 0) AccentCyan else TextDim, if (localModalMethod == 0) AccentCyan.copy(0.2f) else Color(0xFF1E293B), Modifier.weight(1f)) { localModalMethod = 0 }
+                        QuickActionChip("Фробениус", if (localModalMethod == 1) AccentPurple else TextDim, if (localModalMethod == 1) AccentPurple.copy(0.2f) else Color(0xFF1E293B), Modifier.weight(1f)) { localModalMethod = 1 }
+                        QuickActionChip("Аккерман", if (localModalMethod == 2) AccentEmerald else TextDim, if (localModalMethod == 2) AccentEmerald.copy(0.2f) else Color(0xFF1E293B), Modifier.weight(1f)) { localModalMethod = 2 }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Text("n:", color = AccentCyan, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            CounterButton("−", designSize > 2) {
+                                if (designSize > 2) {
+                                    designSize--; tauN = designSize
+                                    designA = resizeMatrix(designA, designSize, designSize)
+                                    designB = resizeMatrix(designB, designSize, tauM)
+                                    poleAssignments = List(designSize) { i -> poleAssignments.getOrElse(i) { "-1" } }
+                                    matrixA = designA; matrixB = designB; matrixC = resizeMatrix(matrixC, tauK, designSize)
+                                    algRowsA = designSize; algColsA = designSize; algRowsB = designSize; algColsB = tauM
+                                }
+                            }
+                            Text("$designSize", color = TextWhite, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp))
+                            CounterButton("+", designSize < 7) {
+                                if (designSize < 7) {
+                                    designSize++; tauN = designSize
+                                    designA = resizeMatrix(designA, designSize, designSize)
+                                    designB = resizeMatrix(designB, designSize, tauM)
+                                    poleAssignments = List(designSize) { i -> poleAssignments.getOrElse(i) { "-1" } }
+                                    matrixA = designA; matrixB = designB; matrixC = resizeMatrix(matrixC, tauK, designSize)
+                                    algRowsA = designSize; algColsA = designSize; algRowsB = designSize; algColsB = tauM
+                                }
                             }
                         }
-                        Text("${designSize}×$designSize", color = TextWhite, fontWeight = FontWeight.Bold)
-                        CounterButton("+", designSize < 7) {
-                            if (designSize < 7) {
-                                designSize++
-                                designA = resizeMatrix(designA, designSize, designSize)
-                                designB = resizeMatrix(designB, designSize, 1)
-                                poleAssignments = List(designSize) { i -> poleAssignments.getOrElse(i) { "-1" } }
-                                syncTauDialogToMain(designSize, designA, designB)
+                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Text("m (B):", color = AccentPurple, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            CounterButton("−", tauM > 1) {
+                                if (tauM > 1) {
+                                    tauM--
+                                    designB = resizeMatrix(designB, designSize, tauM)
+                                    matrixB = designB; algRowsB = designSize; algColsB = tauM
+                                }
+                            }
+                            Text("$tauM", color = AccentPurple, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp))
+                            CounterButton("+", tauM < 7) {
+                                if (tauM < 7) {
+                                    tauM++
+                                    designB = resizeMatrix(designB, designSize, tauM)
+                                    matrixB = designB; algRowsB = designSize; algColsB = tauM
+                                }
                             }
                         }
                     }
+
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("A (${designSize}×${designSize})", color = AccentCyan, fontWeight = FontWeight.Bold)
-                    MatrixGridInput(designSize, designSize, designA, AccentCyan, 42.dp, 12.sp) { r, c, v ->
-                        designA = designA.mapIndexed { i, row -> if (i == r) row.mapIndexed { j, old -> if (j == c) v else old } else row }
-                        syncTauDialogToMain(designSize, designA, designB)
+                    Text("A (${designSize}×$designSize)", color = AccentCyan, fontWeight = FontWeight.Bold)
+                    MatrixGridInput(designSize, designSize, resizeMatrix(designA, designSize, designSize), AccentCyan, 42.dp, 12.sp) { r, c, v ->
+                        designA = resizeMatrix(designA, designSize, designSize).mapIndexed { i, row -> if (i == r) row.mapIndexed { j, old -> if (j == c) v else old } else row }
+                        matrixA = designA
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("B (${designSize}×1)", color = AccentPurple, fontWeight = FontWeight.Bold)
-                    MatrixGridInput(designSize, 1, designB, AccentPurple, 46.dp, 13.sp) { r, _, v ->
-                        designB = designB.mapIndexed { i, row -> if (i == r) listOf(v) else row }
-                        syncTauDialogToMain(designSize, designA, designB)
+                    Text("B (${designSize}×$tauM)", color = AccentPurple, fontWeight = FontWeight.Bold)
+                    MatrixGridInput(designSize, tauM, resizeMatrix(designB, designSize, tauM), AccentPurple, 44.dp, 12.sp) { r, c, v ->
+                        designB = resizeMatrix(designB, designSize, tauM).mapIndexed { i, row -> if (i == r) row.mapIndexed { j, old -> if (j == c) v else old } else row }
+                        matrixB = designB
                     }
                     Spacer(modifier = Modifier.height(10.dp))
 
                     val rankStatus = when {
                         ctrlRank == designSize -> "✅ Полностью управляема (rank W_c = $ctrlRank)"
-                        ctrlRank > 0 -> "⚠️ Частично управляема: управляемых мод $ctrlRank из $designSize.\nИзменяйте полюса напротив управляемых мод (неуправляемые фиксированы)!"
+                        ctrlRank > 0 -> "⚠️ Частично управляема: управляемых мод $ctrlRank из $designSize."
                         else -> "❌ Неуправляема (rank W_c = 0)"
                     }
                     Text(rankStatus, color = if (ctrlRank == designSize) AccentEmerald else AccentAmber, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
 
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Таблица соответствий (исходное λᵢ ➔ новый полюс μᵢ):", color = TextWhite, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("Исходное λᵢ ➔ желаемый полюс μᵢ:", color = TextWhite, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+
+                    // Быстрая панель символов для ввода комплексных полюсов на цифровой клавиатуре!
+                    fun appendToActivePole(sym: String) {
+                        val idx = activePoleIdx.coerceIn(0, designSize - 1)
+                        val cur = poleAssignments.getOrElse(idx) { "" }
+                        val next = if (sym == "⌫") cur.dropLast(1) else cur + sym
+                        poleAssignments = List(designSize) { i -> if (i == idx) next else poleAssignments.getOrElse(i) { "-1" } }
+                    }
+
+
+
                     repeat(designSize) { index ->
                         val eig = eigenvaluesForTable.getOrNull(index)
                         val isCtrl = ctrlFlags.getOrElse(index) { true }
-                        val statusTag = if (ctrlRank < designSize) {
-                            if (isCtrl) " [упр.]" else " [неупр.]"
-                        } else ""
-                        val eigText = if (eig == null) {
-                            "λ${toSubscript((index + 1).toString())}$statusTag"
-                        } else {
-                            "λ${toSubscript((index + 1).toString())} = $eig$statusTag"
-                        }
+                        val statusTag = if (ctrlRank < designSize) (if (isCtrl) " [упр.]" else " [неупр.]") else ""
+                        val eigText = if (eig == null) "λ${toSubscript((index + 1).toString())}$statusTag" else "λ${toSubscript((index + 1).toString())} = $eig$statusTag"
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -2405,43 +2545,54 @@ fun MainAppSwitcher() {
                                 modifier = Modifier.weight(1f)
                             )
                             if (isCtrl) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(110.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (appIsLightTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A))
-                                        .border(1.dp, AccentCyan.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                                        .padding(9.dp)
-                                ) {
-                                    BasicTextField(
-                                        value = poleAssignments.getOrElse(index) { "-1" },
-                                        onValueChange = { value ->
-                                            poleAssignments = List(designSize) { i ->
-                                                if (i == index) value else poleAssignments.getOrElse(i) { "-1" }
-                                            }
+                                val poleKey = "${polesOwnerId}_p_$index"
+                                val isPoleSel = MathKeyboardController.visible && MathKeyboardController.activeCellKey == poleKey
+                                fun selectPole(pIdx: Int) {
+                                    activePoleIdx = pIdx
+                                    MathKeyboardController.attach(
+                                        owner = polesOwnerId,
+                                        cellKey = "${polesOwnerId}_p_$pIdx",
+                                        label = "Полюс μ${toSubscript((pIdx + 1).toString())}",
+                                        currentVal = latestPoles.getOrElse(pIdx) { "" },
+                                        complexMode = true,
+                                        onChange = { nv ->
+                                            poleAssignments = List(designSize) { i -> if (i == pIdx) nv else poleAssignments.getOrElse(i) { "-1" } }
                                         },
-                                        textStyle = TextStyle(color = TextWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                                        cursorBrush = SolidColor(AccentCyan),
-                                        modifier = Modifier.fillMaxWidth(),
-                                        singleLine = true
+                                        onNext = { selectPole((pIdx + 1) % designSize) }
                                     )
                                 }
-                            } else {
                                 Box(
                                     modifier = Modifier
-                                        .width(110.dp)
+                                        .width(118.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isPoleSel) AccentAmber.copy(0.16f) else if (appIsLightTheme) Color(0xFFF1F5F9) else Color(0xFF0F172A))
+                                        .border(
+                                            if (isPoleSel) 1.8.dp else 1.dp,
+                                            if (isPoleSel) AccentAmber else AccentCyan.copy(alpha = 0.7f),
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .clickable { selectPole(index) }
+                                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    Text(
+                                        text = poleAssignments.getOrElse(index) { "-1" }.ifEmpty { "…" },
+                                        color = TextWhite,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }else {
+                                Box(
+                                    modifier = Modifier
+                                        .width(114.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(if (appIsLightTheme) Color(0xFFE2E8F0) else Color(0xFF161F30))
                                         .border(1.dp, Color(0xFF24334D), RoundedCornerShape(8.dp))
                                         .padding(9.dp),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
-                                    Text(
-                                        text = "${eig ?: "фикс."} 🔒",
-                                        color = TextDim,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
+                                    Text("${eig ?: "фикс."} 🔒", color = TextDim, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -2451,12 +2602,15 @@ fun MainAppSwitcher() {
             confirmButton = {
                 TextButton(onClick = {
                     try {
-                        syncTauDialogToMain(designSize, designA, designB)
-                        val aForDesign = parse(designA)
-                        val bForDesign = parse(designB)
+                        val cleanGridA = resizeMatrix(designA, designSize, designSize)
+                        val cleanGridB = resizeMatrix(designB, designSize, tauM)
+                        matrixA = cleanGridA; matrixB = cleanGridB
+                        algRowsA = designSize; algColsA = designSize; algRowsB = designSize; algColsB = tauM
+
+                        val aForDesign = parse(cleanGridA)
+                        val bForDesign = parse(cleanGridB)
                         val openEigs = math.eigenvalues(aForDesign)
                         val flags = math.getControllableModeFlags(aForDesign, bForDesign, openEigs)
-                        val r = flags.count { it }
 
                         val poles = List(aForDesign.size) { index ->
                             if (!flags[index]) {
@@ -2469,28 +2623,19 @@ fun MainAppSwitcher() {
                             }
                         }
 
-                        val kMat = math.ackermann(aForDesign, bForDesign, poles)
-                        val closedLoop = math.subtract(aForDesign, math.multiply(bForDesign, kMat)!!)!!
-                        val newSpectrum = math.eigenvalues(closedLoop)
-                        val isStabilized = newSpectrum.all { it.re < -1e-7 }
-
-                        lastResultTitle = "Модальное управление (K)"
+                        val (ackReport, kMat) = buildAckermannFormulaReport(math, aForDesign, bForDesign, poles, localModalMethod)
+                        val aClosedModal = math.subtract(aForDesign, math.multiply(bForDesign, kMat)!!)!!
+                        lastResultTitle = when (localModalMethod) {
+                            1 -> "Модальное управление (Фробениус)"
+                            2 -> "Модальное управление (Аккерман)"
+                            else -> "Модальное управление (По столбцам B)"
+                        }
+                        lastClosedLoopData = ClosedLoopCompareData(aForDesign, aClosedModal, isDiscrete = false, label = lastResultTitle)
                         lastResultMatrix = kMat
                         lastResultGrid = null
-                        resultScalarText = buildString {
-                            if (r < aForDesign.size) {
-                                appendLine("Разложение Калмана: rank(W_c) = $r < ${aForDesign.size}")
-                                appendLine("Перемещено управляемых мод: $r")
-                                appendLine(if (isStabilized) "✅ Система СТАБИЛИЗИРУЕМА и стабилизирована!" else "⚠️ Неуправляемое подпространство содержит неустойчивые моды!")
-                                appendLine()
-                            }
-                            appendLine("Спектр замкнутой системы A − BK:")
-                            newSpectrum.forEachIndexed { idx, c -> appendLine("μ${toSubscript((idx + 1).toString())} = $c") }
-                            appendLine()
-                            append("Матрица обратной связи K (u = −Kx):")
-                        }
+                        resultScalarText = ackReport
                         isError = false
-                        addHistoryItem(HistoryItem(title = lastResultTitle, resultText = resultScalarText, resultMatrix = kMat))
+                        addHistoryItem(HistoryItem(title = lastResultTitle, resultText = ackReport, resultMatrix = kMat))
                         showPolesDialog = false
                         scrollToBottom()
                     } catch (e: Exception) {
@@ -2500,6 +2645,44 @@ fun MainAppSwitcher() {
             },
             dismissButton = { TextButton(onClick = { showPolesDialog = false }) { Text("Отмена", color = TextDim) } },
             containerColor = CardDark
+        )
+    }
+    if (showPolyDialog) {
+        MatrixPolynomialDialog(
+            math = math,
+            activeName = tabName,
+            activeData = activeData,
+            onDismiss = { showPolyDialog = false },
+            onResult = { title, rep, mat ->
+                lastResultTitle = title
+                resultScalarText = rep
+                lastResultMatrix = mat
+                lastResultGrid = null
+                isError = title.startsWith("Ошибка")
+                if (!isError) addHistoryItem(HistoryItem(title = title, resultText = rep, resultMatrix = mat))
+                scrollToBottom()
+            }
+        )
+    }
+    if (showDlqrDialog) {
+        DiscreteLqrDialog(
+            context = context,
+            math = math,
+            initN = tauN, initM = tauM,
+            initA = viewA, initB = viewB,
+            onDismiss = { showDlqrDialog = false },
+            onClosedLoop = { aOpen, aClosed ->
+                lastClosedLoopData = ClosedLoopCompareData(aOpen, aClosed, isDiscrete = true, label = "Дискретный LQR (DARE)")
+            },
+            onResult = { title, rep, kMat ->
+                lastResultTitle = title
+                resultScalarText = rep
+                lastResultMatrix = kMat
+                lastResultGrid = null
+                isError = false
+                addHistoryItem(HistoryItem(title = title, resultText = rep, resultMatrix = kMat))
+                scrollToBottom()
+            }
         )
     }
 
@@ -2622,7 +2805,9 @@ fun MainAppSwitcher() {
                         val q = parse(lqrQInput)
                         val r = parse(lqrRInput)
                         val (pMat, kMat) = math.solveLQR(a, b, q, r)
+                        val aClosedLqr = math.subtract(a, math.multiply(b, kMat)!!)!!
                         lastResultTitle = "LQR — Оптимальное управление"
+                        lastClosedLoopData = ClosedLoopCompareData(a, aClosedLqr, isDiscrete = false, label = "Непрерывный LQR (CARE)")
                         resultScalarText = "Решение уравнения Риккати P (${lqrN}×$lqrN):\n" +
                                 formatMatrixAligned(pMat) +
                                 "\n\nМатрица обратной связи K = R⁻¹BᵀP (${lqrM}×$lqrN):\n" +
@@ -2702,6 +2887,18 @@ fun MainAppSwitcher() {
         )
     }
 
+    if (showClosedLoopCompare && lastClosedLoopData != null) {
+        ClosedLoopCompareDialog(
+            math = math,
+            data = lastClosedLoopData!!,
+            onDismiss = { showClosedLoopCompare = false },
+            onApplyClosedLoopA = { aCl ->
+                transferResultToTarget(0, aCl)
+                Toast.makeText(context, "⚡ Матрица A заменена на замкнутую A − BK!", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
     // --- ДИАЛОГ СИНТЕЗА НАБЛЮДАТЕЛЯ ЛЮЕНБЕРГЕРА (L) ---
     if (showObserverDialog) {
         AlertDialog(
@@ -2723,27 +2920,49 @@ fun MainAppSwitcher() {
                 val obsRank = obsAnalysis?.third ?: obsSize
 
                 Column(modifier = Modifier.heightIn(max = 580.dp).verticalScroll(rememberScrollState())) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Размер n:", color = TextWhite, fontWeight = FontWeight.SemiBold)
-                        CounterButton("−", obsSize > 2) {
-                            if (obsSize > 2) {
-                                obsSize--; tauN = obsSize
-                                obsA = resizeMatrix(obsA, obsSize, obsSize)
-                                obsC = resizeMatrix(obsC, 1, obsSize)
-                                obsPoleAssignments = List(obsSize) { i -> obsPoleAssignments.getOrElse(i) { "-2" } }
-                                matrixA = resizeMatrix(obsA, obsSize, obsSize)
-                                matrixC = resizeMatrix(obsC, tauK, obsSize)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Text("n:", color = AccentCyan, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            CounterButton("−", obsSize > 2) {
+                                if (obsSize > 2) {
+                                    obsSize--; tauN = obsSize
+                                    obsA = resizeMatrix(obsA, obsSize, obsSize)
+                                    obsC = resizeMatrix(obsC, tauK, obsSize)
+                                    obsPoleAssignments = List(obsSize) { i -> obsPoleAssignments.getOrElse(i) { "-2" } }
+                                    matrixA = resizeMatrix(obsA, obsSize, obsSize)
+                                    matrixC = resizeMatrix(obsC, tauK, obsSize)
+                                }
+                            }
+                            Text("$obsSize", color = TextWhite, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
+                            CounterButton("+", obsSize < 7) {
+                                if (obsSize < 7) {
+                                    obsSize++; tauN = obsSize
+                                    obsA = resizeMatrix(obsA, obsSize, obsSize)
+                                    obsC = resizeMatrix(obsC, tauK, obsSize)
+                                    obsPoleAssignments = List(obsSize) { i -> obsPoleAssignments.getOrElse(i) { "-2" } }
+                                    matrixA = resizeMatrix(obsA, obsSize, obsSize)
+                                    matrixC = resizeMatrix(obsC, tauK, obsSize)
+                                }
                             }
                         }
-                        Text("${obsSize}×$obsSize", color = TextWhite, fontWeight = FontWeight.Bold)
-                        CounterButton("+", obsSize < 7) {
-                            if (obsSize < 7) {
-                                obsSize++; tauN = obsSize
-                                obsA = resizeMatrix(obsA, obsSize, obsSize)
-                                obsC = resizeMatrix(obsC, 1, obsSize)
-                                obsPoleAssignments = List(obsSize) { i -> obsPoleAssignments.getOrElse(i) { "-2" } }
-                                matrixA = resizeMatrix(obsA, obsSize, obsSize)
-                                matrixC = resizeMatrix(obsC, tauK, obsSize)
+                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Text("k:", color = AccentAmber, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            CounterButton("−", tauK > 1) {
+                                if (tauK > 1) {
+                                    tauK--
+                                    obsC = resizeMatrix(obsC, tauK, obsSize)
+                                    matrixC = resizeMatrix(obsC, tauK, obsSize)
+                                }
+                            }
+                            Text("$tauK", color = AccentAmber, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
+                            CounterButton("+", tauK < 7) {
+                                if (tauK < 7) {
+                                    tauK++
+                                    obsC = resizeMatrix(obsC, tauK, obsSize)
+                                    matrixC = resizeMatrix(obsC, tauK, obsSize)
+                                }
                             }
                         }
                     }
@@ -2754,9 +2973,9 @@ fun MainAppSwitcher() {
                         matrixA = resizeMatrix(obsA, obsSize, obsSize)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("C (1×$obsSize)", color = AccentAmber, fontWeight = FontWeight.Bold)
-                    MatrixGridInput(1, obsSize, obsC, AccentAmber, 44.dp, 13.sp) { _, c, v ->
-                        obsC = listOf(obsC[0].mapIndexed { j, old -> if (j == c) v else old })
+                    Text("C (${tauK}×$obsSize)", color = AccentAmber, fontWeight = FontWeight.Bold)
+                    MatrixGridInput(tauK, obsSize, obsC, AccentAmber, 44.dp, 13.sp) { r, c, v ->
+                        obsC = obsC.mapIndexed { i, row -> if (i == r) row.mapIndexed { j, old -> if (j == c) v else old } else row }
                         matrixC = resizeMatrix(obsC, tauK, obsSize)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
@@ -2834,7 +3053,7 @@ fun MainAppSwitcher() {
                             appendLine("Спектр матрицы ошибки наблюдения (A − LC):")
                             newSpec.forEachIndexed { idx, c -> appendLine("μ${toSubscript((idx + 1).toString())} = $c") }
                             appendLine("════════════════════════════════")
-                            appendLine("Матрица коэффициентов наблюдателя L (${aMat.size}×1):")
+                            appendLine("Матрица коэффициентов наблюдателя L (${lMat.size}×${lMat[0].size}):")
                             appendLine(math.formatMatrixAligned(lMat))
                         }
                         isError = false
@@ -3389,8 +3608,47 @@ fun MatrixGridInput(
     accentColor: Color,
     cellSize: Dp,
     fontSize: androidx.compose.ui.unit.TextUnit,
+    allowInAppKeyboard: Boolean = true,
+    gridTag: String = "M",
     onValueChange: (Int, Int, String) -> Unit
 ) {
+    val ownerId = remember { java.util.UUID.randomUUID().toString() }
+    val latestData by rememberUpdatedState(data)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestRows by rememberUpdatedState(rows)
+    val latestCols by rememberUpdatedState(cols)
+    val useCustom = allowInAppKeyboard && MathKeyboardController.enabled
+
+    // Если размер матрицы изменился, закрываем клавиатуру, чтобы не указывать на несуществующую ячейку
+    LaunchedEffect(rows, cols) {
+        MathKeyboardController.hide(onlyIfOwner = ownerId)
+    }
+
+    fun selectInAppCell(r: Int, c: Int) {
+        val cur = latestData.getOrNull(r)?.getOrNull(c) ?: "0"
+        MathKeyboardController.attach(
+            owner = ownerId,
+            cellKey = "${ownerId}_${r}_${c}",
+            label = "Ячейка [${r + 1}, ${c + 1}]",
+            currentVal = cur,
+            complexMode = false,
+            onChange = { nv -> latestOnValueChange(r, c, nv) },
+            onNext = {
+                val curCols = latestCols
+                val curRows = latestRows
+                if (curRows <= 0 || curCols <= 0) {
+                    MathKeyboardController.hide(onlyIfOwner = ownerId)
+                    return@attach
+                }
+                val nc = if (c + 1 < curCols) c + 1 else 0
+                val nr = if (c + 1 < curCols) r else if (r + 1 < curRows) r + 1 else 0
+                selectInAppCell(nr, nc)
+            }
+        )
+    }
+
+    FloatingMathKeyboardPopup(myOwnerId = ownerId)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -3398,7 +3656,12 @@ fun MatrixGridInput(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(modifier = Modifier.height((rows * cellSize.value * 0.95f).dp).width(4.dp).background(accentColor, RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp)))
+        Box(
+            modifier = Modifier
+                .height((rows * cellSize.value * 0.95f).dp)
+                .width(4.dp)
+                .background(accentColor, RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp))
+        )
         Spacer(modifier = Modifier.width(4.dp))
         Column(modifier = Modifier.animateContentSize(animationSpec = spring(dampingRatio = 0.75f, stiffness = 380f))) {
             for (i in 0 until rows) {
@@ -3406,7 +3669,11 @@ fun MatrixGridInput(
                     for (j in 0 until cols) {
                         key(i, j) {
                             val cellVal = if (i < data.size && j < data[i].size) data[i][j] else "0"
-                            var isFocused by remember { mutableStateOf(false) }
+                            val cellKey = "${ownerId}_${i}_${j}"
+                            val isSelectedInApp = useCustom &&
+                                    MathKeyboardController.visible &&
+                                    MathKeyboardController.activeCellKey == cellKey
+                            var isFocusedSys by remember { mutableStateOf(false) }
                             val dynamicFontSize = when {
                                 cellVal.length > 5 -> 10.sp
                                 cellVal.length > 3 -> 12.sp
@@ -3414,49 +3681,70 @@ fun MatrixGridInput(
                             }
                             val defaultBorder = if (appIsLightTheme) Color(0xFFCBD5E1) else Color(0xFF24334D)
 
-                            Box(
-                                modifier = Modifier
-                                    .size(cellSize)
-                                    .padding(2.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(CardDark)
-                                    .border(
-                                        if (isFocused) 1.5.dp else 1.dp,
-                                        if (isFocused) accentColor else defaultBorder,
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .onFocusChanged { focusState ->
-                                        isFocused = focusState.isFocused
-                                        if (focusState.isFocused && cellVal == "0") {
-                                            onValueChange(i, j, "")
-                                        } else if (!focusState.isFocused && cellVal.isEmpty()) {
-                                            onValueChange(i, j, "0")
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                BasicTextField(
-                                    value = cellVal,
-                                    onValueChange = { input: String ->
-                                        if (input.isEmpty() || input.matches(Regex("^-?\\d*([./]\\d*)?$")) || input == "e" || input == "-e") {
-                                            onValueChange(i, j, input)
-                                        }
-                                    },
-                                    textStyle = TextStyle(
-                                        color = TextWhite,
-                                        fontSize = dynamicFontSize,
-                                        textAlign = TextAlign.Center,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                                    cursorBrush = SolidColor(accentColor),
+                            if (useCustom) {
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 2.dp)
-                                )
-                                if (cellVal.isEmpty()) {
-                                    Text("0", color = TextDim.copy(alpha = 0.4f), fontSize = 13.sp, textAlign = TextAlign.Center)
+                                        .size(cellSize)
+                                        .padding(2.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelectedInApp) accentColor.copy(alpha = 0.18f) else CardDark)
+                                        .border(
+                                            if (isSelectedInApp) 2.dp else 1.dp,
+                                            if (isSelectedInApp) accentColor else defaultBorder,
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .clickable { selectInAppCell(i, j) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = cellVal.ifEmpty { "0" },
+                                        color = if (cellVal == "0" && !isSelectedInApp) TextDim else TextWhite,
+                                        fontSize = dynamicFontSize,
+                                        fontWeight = if (isSelectedInApp) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(cellSize)
+                                        .padding(2.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(CardDark)
+                                        .border(
+                                            if (isFocusedSys) 1.5.dp else 1.dp,
+                                            if (isFocusedSys) accentColor else defaultBorder,
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .onFocusChanged { focusState ->
+                                            isFocusedSys = focusState.isFocused
+                                            val actualVal = latestData.getOrNull(i)?.getOrNull(j) ?: "0"
+                                            if (focusState.isFocused && actualVal == "0") latestOnValueChange(i, j, "")
+                                            else if (!focusState.isFocused && actualVal.isEmpty()) latestOnValueChange(i, j, "0")
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    BasicTextField(
+                                        value = cellVal,
+                                        onValueChange = { input: String ->
+                                            if (input.isEmpty() || input.matches(Regex("^-?\\d*([./]\\d*)?$")) || input == "e" || input == "-e") {
+                                                latestOnValueChange(i, j, input)
+                                            }
+                                        },
+                                        textStyle = TextStyle(
+                                            color = TextWhite,
+                                            fontSize = dynamicFontSize,
+                                            textAlign = TextAlign.Center,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        cursorBrush = SolidColor(accentColor),
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
+                                    )
+                                    if (cellVal.isEmpty()) {
+                                        Text("0", color = TextDim.copy(alpha = 0.4f), fontSize = 13.sp, textAlign = TextAlign.Center)
+                                    }
                                 }
                             }
                         }
@@ -3465,7 +3753,12 @@ fun MatrixGridInput(
             }
         }
         Spacer(modifier = Modifier.width(4.dp))
-        Box(modifier = Modifier.height((rows * cellSize.value * 0.95f).dp).width(4.dp).background(accentColor, RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)))
+        Box(
+            modifier = Modifier
+                .height((rows * cellSize.value * 0.95f).dp)
+                .width(4.dp)
+                .background(accentColor, RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
+        )
     }
 }
 
@@ -3481,12 +3774,16 @@ fun ResultCardBlock(
     onClearResult: () -> Unit,
     onTransferToA: (Array<DoubleArray>) -> Unit,
     onTransferToB: (Array<DoubleArray>) -> Unit,
-    onTransferToC: ((Array<DoubleArray>) -> Unit)? = null
+    onTransferToC: ((Array<DoubleArray>) -> Unit)? = null,
+    closedLoopData: ClosedLoopCompareData? = null,
+    onOpenClosedLoopCompare: (() -> Unit)? = null,
+    onApplyClosedLoopA: ((Array<DoubleArray>) -> Unit)? = null
 ) {
     val hasResult = lastResultMatrix != null || lastResultGrid != null || resultScalarText.isNotEmpty()
     var symbolicMode by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
-    val alreadyHasFormattedMatrixInText = resultScalarText.contains("⎡") || resultScalarText.contains("⎣") || resultScalarText.contains("│")
+    val solutionPart = if (resultScalarText.contains("РЕШЕНИЕ (")) resultScalarText.substringAfter("РЕШЕНИЕ (") else resultScalarText
+    val alreadyHasFormattedMatrixInText = solutionPart.contains("⎡") || solutionPart.contains("⎣") || solutionPart.contains("│") || solutionPart.contains("[ ")
 
     val displayedScalarText = remember(resultScalarText, symbolicMode) {
         prettifyMathText(resultScalarText)
@@ -3612,6 +3909,31 @@ fun ResultCardBlock(
                         symbolicMode = symbolicMode,
                         isExpMode = title.contains("Экспонента")
                     )
+                }
+
+                val showClosedLoopBar = closedLoopData != null && !isError && (title.contains("Модальное") || title.contains("LQR"))
+                if (showClosedLoopBar) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = if (appIsLightTheme) Color(0xFFCBD5E1) else Color(0xFF24334D), thickness = 1.dp)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(
+                            modifier = Modifier.weight(1.15f).height(36.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald.copy(alpha = 0.18f)),
+                            shape = RoundedCornerShape(9.dp),
+                            border = BorderStroke(1.dp, AccentEmerald),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            onClick = { onOpenClosedLoopCompare?.invoke() }
+                        ) { Text("📈 До vs После (график)", color = AccentEmerald, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1) }
+                        Button(
+                            modifier = Modifier.weight(0.85f).height(36.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentCyan.copy(alpha = 0.16f)),
+                            shape = RoundedCornerShape(9.dp),
+                            border = BorderStroke(1.dp, AccentCyan),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            onClick = { onApplyClosedLoopA?.invoke(closedLoopData!!.aClosed) }
+                        ) { Text("⚡ A ← A − BK", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1) }
+                    }
                 }
 
                 if (lastResultMatrix != null && !isError && !alreadyHasFormattedMatrixInText) {
@@ -3741,53 +4063,9 @@ fun RichReportComposeView(
     val sections = remember(reportText) {
         reportText.split(Regex("[═─]{6,}")).map { it.trim() }.filter { it.isNotEmpty() }
     }
-    var selectedSecIdx by remember(reportText) { mutableIntStateOf(-1) }
-    val displayedSections = if (selectedSecIdx in sections.indices) listOf(sections[selectedSecIdx]) else sections
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Полоска быстрых закладок по шагам большого отчёта
-        if (sections.size > 1) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                QuickActionChip(
-                    text = "📑 Все (${sections.size})",
-                    textColor = if (selectedSecIdx == -1) AccentCyan else TextDim,
-                    bgColor = if (selectedSecIdx == -1) AccentCyan.copy(alpha = 0.2f) else Color(0xFF162033),
-                    modifier = Modifier.width(86.dp)
-                ) { selectedSecIdx = -1 }
-
-                sections.forEachIndexed { idx, sec ->
-                    val firstLine = sec.lines().firstOrNull()?.trim() ?: ""
-                    val tabTitle = when {
-                        firstLine.contains("СОСТОЯНИЙ") -> "Система"
-                        firstLine.contains("УПРАВЛЯЕМОСТИ") -> "1) Упр."
-                        firstLine.contains("НАБЛЮДАЕМОСТИ") -> "2) Набл."
-                        firstLine.contains("КАЛМАНА") -> "3) Калман T"
-                        firstLine.contains("ИТОГОВЫЙ") -> "Итог"
-                        firstLine.contains("РЕГУЛЯТОРА") -> "Регулятор K"
-                        firstLine.contains("НАБЛЮДАТЕЛЯ") -> "Наблюдатель L"
-                        firstLine.contains("ГУРВИЦА") -> "2) Гурвиц"
-                        firstLine.contains("ЗНАМЕНАТЕЛЬ") -> "1) Знам. A(s)"
-                        firstLine.contains("ЧИСЛИТЕЛЬ") -> "2) Числ. B(s)"
-                        firstLine.contains("КОЭФФИЦИЕНТ ПЕРЕДАЧИ") -> "3) Дробь W(s)"
-                        else -> "Шаг ${idx + 1}"
-                    }
-                    QuickActionChip(
-                        text = tabTitle,
-                        textColor = if (selectedSecIdx == idx) AccentCyan else TextWhite,
-                        bgColor = if (selectedSecIdx == idx) AccentCyan.copy(alpha = 0.2f) else Color(0xFF162033),
-                        modifier = Modifier.width(102.dp)
-                    ) { selectedSecIdx = idx }
-                }
-            }
-        }
-
-        displayedSections.forEach { sec ->
+        sections.forEach { sec ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
