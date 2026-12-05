@@ -325,7 +325,10 @@ class MatrixMath {
   }
   matrixSqrt(a) { return MatrixSquareRoot.computeReal(a); }
   matrixLog(a) {
-    const n = a.length, id = this.identityMatrix(n);
+    const n = a.length;
+    const detA = this.determinant(a);
+    if (detA === null || Math.abs(detA) <= 1e-12) return null;
+    const id = this.identityMatrix(n);
     let x = a.map(r => [...r]), roots = 0;
     const sqrtDB = (m) => {
       let y = m.map(r => [...r]), z = this.identityMatrix(n);
