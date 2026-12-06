@@ -201,9 +201,10 @@ class FullMathVerificationTest {
         assertMatrixClose(math.identityMatrix(2), math.multiply(expA, expNegA)!!, 1e-7)
         assertEquals(exp(math.trace(a)!!), math.determinant(expA)!!, 1e-6)
 
-        // ln(e^A) = A и e^(ln(A)) = A
+        // ln(e^A) = A и ln(0) = null (вырожденная матрица не имеет логарифма)
         val logExpA = math.matrixLog(expA)!!
         assertMatrixClose(a, logExpA, 1e-5)
+        assertNull(math.matrixLog(arrayOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(0.0, 0.0))))
 
         // (√A)^2 = A
         val sqrtA = math.matrixSqrt(a)!!

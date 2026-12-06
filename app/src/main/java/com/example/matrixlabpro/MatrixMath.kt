@@ -414,6 +414,8 @@ class MatrixMath {
     fun matrixLog(a: Array<DoubleArray>): Array<DoubleArray>? {
         val n = a.size
         if (n == 0 || a.any { it.size != n } || a.any { row -> row.any { !it.isFinite() } }) return null
+        val detA = determinant(a) ?: return null
+        if (abs(detA) <= 1e-12) return null
 
         val id = identityMatrix(n)
         var x = Array(n) { a[it].clone() }
